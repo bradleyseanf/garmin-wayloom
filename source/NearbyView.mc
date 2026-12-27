@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.Position;
 import Toybox.System;
 import Toybox.Time;
@@ -11,6 +12,15 @@ enum NearbyPage { LIVE, MENU, CREDITS, DETAILS }
 // Keep the touch target well inside the round bezel and independent of GPS.
 function hitsMapExit(x as Number,y as Number) as Boolean {
     return x >= 22 && x <= 112 && y >= 64 && y <= 150;
+}
+
+enum StreetAction { NONE, GET, REPLACE, WIDER }
+
+function streetAction(hasArea as Boolean, outside as Boolean, empty as Boolean, zoom as Number) as StreetAction {
+    if (!hasArea) { return GET; }
+    if (outside) { return REPLACE; }
+    if (empty && zoom > -2) { return WIDER; }
+    return NONE;
 }
 
 class NearbyView extends Dial {
@@ -28,13 +38,14 @@ class NearbyView extends Dial {
     private var checkAt as Number = 0;
     private var prompt as GpsPrompt;
     private var fallbackUsed as Boolean = false;
-    private var dragActive as Boolean = false;
-    private var dragX as Number = 0;
-    private var dragY as Number = 0;
-    private var moved as Boolean = false;
-    private var lastMotion as Number = -1000;
-    private var drawAt as Number = 0;
+    private var pan as MapPan;
+    private var redraw as Timer.Timer;
+    private var scheduled as Boolean = false;
+    private var queued as Boolean = false;
+    private var recenter as Boolean = false;
     private var notified as Boolean = false;
+    private var street as StreetAction = NONE;
+    private var pickedScale as Boolean = false;
 
     function initialize() {
         Dial.initialize();
@@ -43,14 +54,19 @@ class NearbyView extends Dial {
         pin = new StartPin();
         prompt = new GpsPrompt();
         map = new NorthMap();
+        pan = new MapPan(map.window);
+        redraw = new Timer.Timer();
         clock = new Timer.Timer();
         miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
     }
 
     function onShow() as Void {
         sync.show();
-        dragActive = false;
+        pan.reset();
+        queued = false;
+        recenter = false;
         notified = false;
+        street = NONE;
         fallbackUsed = false;
         since = Time.now().value();
         screen = LIVE;
@@ -68,6 +84,8 @@ class NearbyView extends Dial {
 
     function onHide() as Void {
         clock.stop();
+        redraw.stop();
+        scheduled = false;
         sync.hide();
         map.discard();
         if (gps) { stopPosition(); }
@@ -110,7 +128,6 @@ class NearbyView extends Dial {
 
     function tick() as Void {
         sync.tick();
-        if (map.pending && screen == LIVE) { WatchUi.requestUpdate(); }
         var now = Time.now().value();
         if (path.fix && (now < last || now-last > 15)) {
             path.fix = false;
@@ -164,6 +181,7 @@ class NearbyView extends Dial {
 
     function zoomIn() as Void {
         if (screen != LIVE) { back(); return; }
+        pickedScale = true;
         zoom = zoom < 2 ? zoom+1 : -2;
         WatchUi.requestUpdate();
     }
@@ -172,60 +190,29 @@ class NearbyView extends Dial {
         return screen == LIVE && (sync.area != null || path.base);
     }
 
-    private function recentGesture() as Boolean {
-        var elapsed = System.getTimer()-lastMotion;
-        return elapsed >= 0 && elapsed < 250;
-    }
-
-    private function shift(dx as Number,dy as Number) as Void {
-        map.window.move(dx,dy,zoom);
-        lastMotion = System.getTimer();
-        // Coalesce intermediate drags on a dense area, keeping the final
-        // touch position even if a frame is skipped.
-        if (lastMotion >= drawAt || lastMotion < drawAt-1000) {
-            drawAt = lastMotion+55;
+    // Fold all input received between display callbacks into the next frame.
+    private function frame() as Void {
+        if (!queued) {
+            queued = true;
             WatchUi.requestUpdate();
         }
     }
 
+    function moreStreets() as Void {
+        scheduled = false;
+        if (screen == LIVE && map.pending && !pan.moving) { frame(); }
+    }
+
     function drag(kind as WatchUi.DragType,x as Number,y as Number) as Boolean {
         if (!hasMap()) { return false; }
-        if (kind == WatchUi.DRAG_TYPE_START) {
-            dragActive = true;
-            moved = false;
-            dragX = x;
-            dragY = y;
-            return true;
-        }
-        if (!dragActive) {
-            if (kind == WatchUi.DRAG_TYPE_CONTINUE && !recentGesture()) {
-                dragActive = true;
-                moved = false;
-                dragX = x;
-                dragY = y;
-                return true;
-            }
-            return recentGesture();
-        }
-        if (moved || (x-dragX).abs()+(y-dragY).abs() >= 5) {
-            moved = true;
-            shift(x-dragX,y-dragY);
-            dragX = x;
-            dragY = y;
-        }
-        if (kind == WatchUi.DRAG_TYPE_STOP) {
-            dragActive = false;
-            if (moved) { WatchUi.requestUpdate(); }
-        }
+        if (pan.drag(kind,x,y,zoom,System.getTimer())) { frame(); }
         return true;
     }
 
     function finishDrag(x as Number,y as Number) as Boolean {
-        if (dragActive) {
-            drag(WatchUi.DRAG_TYPE_STOP,x,y);
-            if (moved) { return true; }
-        }
-        return recentGesture();
+        if (!hasMap()) { return false; }
+        if (pan.release(x,y,zoom,System.getTimer())) { frame(); }
+        return true;
     }
 
     function swipe(dir as WatchUi.SwipeDirection) as Boolean {
@@ -234,43 +221,38 @@ class NearbyView extends Dial {
             options();
             return true;
         }
-        if (dragActive) {
-            dragActive = false;
-            if (moved) { WatchUi.requestUpdate(); return true; }
-        }
-        if (recentGesture()) { return true; }
-        if (dir == WatchUi.SWIPE_RIGHT) { shift(105,0); }
-        else if (dir == WatchUi.SWIPE_LEFT) { shift(-105,0); }
-        else if (dir == WatchUi.SWIPE_UP) { shift(0,-105); }
-        else { shift(0,105); }
+        if (pan.swipe(dir,zoom,System.getTimer())) { frame(); }
         return true;
     }
 
     function flick(x as Number,y as Number,direction as Number) as Boolean {
         if (!hasMap()) { return false; }
-        if (finishDrag(x,y)) { return true; }
-        if (direction < 45 || direction >= 315) { return swipe(WatchUi.SWIPE_UP); }
-        if (direction < 135) { return swipe(WatchUi.SWIPE_RIGHT); }
-        if (direction < 225) { return swipe(WatchUi.SWIPE_DOWN); }
-        return swipe(WatchUi.SWIPE_LEFT);
+        if (pan.flick(x,y,direction,zoom,System.getTimer())) { frame(); }
+        return true;
     }
 
     function tap(x as Number, y as Number) as Void {
         if (screen == LIVE) {
-            if (recentGesture()) { return; }
+            if (pan.consumeTap(System.getTimer())) { frame(); return; }
             if (hitsMapExit(x,y)) { back(); return; }
             if (sync.area == null && !path.base) {
-                if (sync.percent < 0 && y >= 272 && x >= 82 && x <= 308) { sync.checkPhone(); }
+                if (sync.percent < 0 && y >= 272 && x >= 82 && x <= 308) { sync.checkPhone(false); }
                 else if (y < 200) { retry(); }
                 else { options(); }
-            } else if (x >= 280 && x <= 366 && y >= 68 && y <= 150) {
+            } else if (street != NONE && x >= 86 && x <= 304 && y >= 218 && y < 270) {
+                if (street == WIDER) {
+                    if (zoom > -2) { zoom--; }
+                    pickedScale = true;
+                } else { sync.checkPhone(street == REPLACE); }
+            } else if ((x >= 280 && x <= 366 && y >= 68 && y <= 150) ||
+                       (recenter && x >= 150 && x < 280 && y >= 79 && y <= 138)) {
                 var browsing = map.window.manual;
                 map.window.follow();
-                if (!browsing && !path.fix && sync.area != null) { sync.checkPhone(); }
+                if (!browsing && !path.fix && sync.area != null) { sync.checkPhone(false); }
             } else if (y >= 270 && y <= 354 && x >= 40 && x <= 350) {
-                if (x < 119) { if (zoom > -2) { zoom--; } }
+                if (x < 119) { pickedScale = true; if (zoom > -2) { zoom--; } }
                 else if (x < 193) { map.window.follow(); }
-                else if (x < 258) { if (zoom < 2) { zoom++; } }
+                else if (x < 258) { pickedScale = true; if (zoom < 2) { zoom++; } }
                 else { options(); }
             } else if (y <= 78) {
                 // Starting the receiver must not move a browsed map.
@@ -282,7 +264,7 @@ class NearbyView extends Dial {
             } else { map.window.follow(); }
         } else if (screen == MENU) {
             if (y >= 71 && y < 142) {
-                sync.checkPhone();
+                sync.checkPhone(map.outside);
                 screen = LIVE;
             } else if (y >= 142 && y < 211) {
                 var view = new WayloomView();
@@ -349,13 +331,34 @@ class NearbyView extends Dial {
         fit(dc,195,y,196,small,text,color);
     }
 
+    private function returnArrow(dc as Dc) as Void {
+        // The bearing is relative to the north-up map, not a compass reading.
+        var dx = map.window.targetX-map.window.x;
+        var dy = map.window.targetY-map.window.y;
+        var length = Math.sqrt(dx*dx+dy*dy).toFloat();
+        if (length <= 0) { return; }
+        var ax = dx/length;
+        var ay = dy/length;
+        var tipX = 322+15*ax;
+        var tipY = 108+15*ay;
+        line(dc,322-14*ax,108-14*ay,tipX,tipY,5,BLACK);
+        line(dc,tipX,tipY,322+2*ax+12*ay,108+2*ay-12*ax,5,BLACK);
+        line(dc,tipX,tipY,322+2*ax-12*ay,108+2*ay+12*ax,5,BLACK);
+    }
+
     private function controls(dc as Dc) as Void {
         closeButton(dc);
         var browse = map.window.manual;
         disc(dc,322,108,31,browse ? ACCENT : 0x577369);
         disc(dc,322,108,29,browse ? ACCENT : BLACK);
-        locator(dc,322,108,browse ? BLACK : ACCENT);
-        if (!browse && path.fix) { disc(dc,322,108,4,ACCENT); }
+        if (recenter) {
+            capsule(dc,245,108,174,52,ACCENT);
+            fit(dc,226,108,120,small,"Recenter",BLACK);
+            returnArrow(dc);
+        } else {
+            locator(dc,322,108,browse ? BLACK : ACCENT);
+            if (!browse && path.fix) { disc(dc,322,108,4,ACCENT); }
+        }
         capsule(dc,195,308,268,64,BLACK);
         line(dc,79,308,103,308,5,zoom > -2 ? ACCENT : 0x70837F);
         fit(dc,155,299,78,small,map.scaleText(miles),INK);
@@ -367,6 +370,8 @@ class NearbyView extends Dial {
     }
 
     function onUpdate(dc as Dc) as Void {
+        queued = false;
+        street = NONE;
         begin(dc);
         if (screen != LIVE) { info(dc); return; }
         var area = sync.area;
@@ -394,18 +399,34 @@ class NearbyView extends Dial {
             }
             if (pin.usable(area,now)) { point = pin.point; }
         }
-        map.dragging = dragActive && moved;
+        map.dragging = pan.moving;
         map.draw(dc,point,area,zoom);
-        if (map.pending) { WatchUi.requestUpdate(); }
+        recenter = point.base && map.window.offscreen(zoom);
+        // Yield to touch events between finite batches of static geometry.
+        if (map.pending && !scheduled) {
+            scheduled = true;
+            redraw.start(method(:moreStreets),50,false);
+        }
         var state = prompt.text(gps,path);
         chip(dc,44,state,path.fix ? ACCENT : WARN);
-        if (text.length() == 0) {
-            if (point != path) { text = pin.caption; }
-            else if (map.outside) { text = "Outside map"; }
-            else if (area == null) { text = measure(path.distance,miles); }
+        // Widen an empty first view automatically. Never override a chosen
+        // scale or browse position, or zoom out because a batch is unfinished.
+        var widen = map.empty && !map.outside && !pickedScale && !map.window.manual && zoom > -2;
+        if (text.length() == 0 && !pan.moving && !widen) {
+            street = streetAction(area != null,map.outside,map.empty,zoom);
+            if (street == NONE) {
+                if (point != path) { text = pin.caption; }
+                else if (map.empty) { text = "No streets here"; }
+            }
         }
         if (text.length() > 0) { chip(dc,246,text,INK); }
+        if (street != NONE) {
+            capsule(dc,195,246,204,46,ACCENT);
+            fit(dc,195,246,188,small,street == GET ? "Get streets" :
+                street == REPLACE ? "Update area" : "Zoom out",BLACK);
+        }
         controls(dc);
+        if (widen) { zoom--; frame(); }
     }
 }
 

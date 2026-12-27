@@ -9,6 +9,7 @@ class MapWindow {
     var targetY as Float = 0.0f;
     var manual as Boolean = false;
     var outside as Boolean = false;
+    var canPan as Boolean = false;
     private var region as String = "";
     private var radius as Number = 0;
 
@@ -31,7 +32,20 @@ class MapWindow {
                 outside = targetX.abs() > radius || targetY.abs() > radius;
             }
         }
+        // With just one fix, there is no trail or street to browse.
+        canPan = regionMap != null || live.xs.size() > 1;
+        if (!canPan) { manual = false; }
         if (!manual) { follow(); }
+    }
+
+    // Use the round bezel, not the enclosing square. Reserve the outline of
+    // the marker so the return control appears before the dot disappears.
+    function offscreen(level as Number) as Boolean {
+        if (!manual) { return false; }
+        var k = mapScale(level);
+        var dx = (targetX-x)*k;
+        var dy = (targetY-y)*k;
+        return dx*dx+dy*dy > 176*176;
     }
 
     function follow() as Void {
@@ -52,7 +66,7 @@ class MapWindow {
     }
 
     function move(dx as Number, dy as Number, level as Number) as Void {
-        if (dx == 0 && dy == 0) { return; }
+        if (!canPan || (dx == 0 && dy == 0)) { return; }
         var k = mapScale(level);
         manual = true;
         x = limited(x-dx/k,targetX);

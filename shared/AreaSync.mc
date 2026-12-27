@@ -23,6 +23,9 @@ class AreaSync {
     private var nextTry as Number = 0;
     private var lastOpen as Number = 0;
     private var manual as Boolean = false;
+    private var replace as Boolean = false;
+    private var connected as Boolean = false;
+    private var retryAt as Number = 0;
 
     function initialize() {
         seq = (System.getTimer() & 0x1fffffff) + (Time.now().value()%3600)*1000;
@@ -31,6 +34,8 @@ class AreaSync {
 
     function show() as Void {
         visible = true;
+        connected = System.getDeviceSettings().phoneConnected;
+        retryAt = area == null ? Time.now().value()+20 : 0;
         Communications.registerForPhoneAppMessages(method(:receive));
         if (Time.now().value()-lastOpen >= 30) { start(); }
     }
@@ -49,7 +54,7 @@ class AreaSync {
         if (System.getDeviceSettings().phoneConnected) { request(); }
     }
 
-    function checkPhone() as Void {
+    function checkPhone(outside as Boolean) as Void {
         if (job != null) { return; }
         if (!System.getDeviceSettings().phoneConnected) {
             reset();
@@ -57,6 +62,7 @@ class AreaSync {
             return;
         }
         manual = true;
+        replace = outside;
         tell("Checking phone");
         // Replace any silent launch check with the explicit map request.
         // Late replies carry the retired id and cannot replace this map.
@@ -66,6 +72,7 @@ class AreaSync {
 
     private function reset() as Void {
         manual = false;
+        replace = false;
         pendingEstimate = null;
         pending = 0;
         percent = -1;
@@ -106,6 +113,12 @@ class AreaSync {
     function tick() as Void {
         if (!visible) { return; }
         var now = Time.now().value();
+        var online = System.getDeviceSettings().phoneConnected;
+        if (online && (!connected || (retryAt != 0 && now >= retryAt))) {
+            retryAt = 0;
+            start();
+        }
+        connected = online;
         if (pending != 0 && (now < sent || now-sent >= 14)) { failed(pending); }
         if (nextTry != 0 && now >= nextTry) { nextTry = 0; request(); }
         if (clearAt != 0 && now >= clearAt) {
@@ -158,7 +171,10 @@ class AreaSync {
                     estimate = mapHint(b["pin"],now);
                     WatchUi.requestUpdate();
                 }
-                if (manual) { tell("idle".equals(b["op"]) ? "Open Fieldpin" : "Up to date"); }
+                if (manual) {
+                    tell("idle".equals(b["op"]) ? "Open Fieldpin Maps" :
+                         replace ? "Update on iPhone" : "Up to date");
+                }
                 reset();
                 return;
             }
@@ -184,6 +200,7 @@ class AreaSync {
             tell("Storage full");
             return;
         }
+        retryAt = 0;
         area = candidate;
         estimate = pendingEstimate;
         var accepted = transfer.id;

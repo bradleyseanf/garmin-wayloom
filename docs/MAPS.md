@@ -2,13 +2,17 @@
 
 Open Wayloom and look for **GPS ready** with a solid blue dot. Your trail is lime and the dot at its far end marks your start. North is up.
 
-Drag or swipe to look around. You can also tap a street to center it. Tap **+** or **−** to zoom. A bright green target means you’re browsing. Tap it to follow your position again. Use the top-left **×** or the Back button to exit.
+Drag or swipe to look around. You can also tap a street to center it. Tap **+** or **−** to zoom. A bright green target means you’re browsing. Tap it to follow your position again. If your dot leaves the screen, **Recenter** points back to it. Use the top-left **×** or the Back button to exit.
 
 ## Save nearby streets
 
 Pair your watch in Garmin Connect, then select and confirm it in [Fieldpin](https://github.com/bradleyseanf/fieldpin-ios). Tap **Maps** and **Use my area**. Allow a location reading. Open Wayloom near the phone and keep Fieldpin open until the watch reports **Map saved**.
 
-**Get map** on the watch can bring an open Fieldpin to Maps. You choose when to download. To replace the area later, choose **Update my area** in Fieldpin. Removing the phone’s copy leaves any saved watch copy available. A new map replaces the previous area on the receiving app.
+If GPS is ready but the streets are missing, tap **Get streets**. If you’ve left your saved map, tap **Update area**. Keep Fieldpin open on the phone. Go to **Maps** and use **Use my area** or **Update my area** if needed. Wayloom tries a wider view first when no streets are visible. If you zoomed in, tap **Zoom out**.
+
+Fieldpin 1.2 or later offers **Automatic map sync** after you save an area for this watch. It starts off. With permission, the iPhone can download new streets near the edge of your map. Background delivery depends on iOS. Open **Maps** to check after a trip. OpenFreeMap receives a rough area and IP address. [Fieldpin privacy](https://github.com/bradleyseanf/fieldpin-ios/blob/main/PRIVACY.md)
+
+The watch accepts a new area when Wayloom is open and connected. The previous map stays available until the replacement is complete. Changing areas keeps the current trail. Removing the phone copy leaves the saved watch map available. Exiting the standalone app clears its trail.
 
 ## Waiting for GPS
 

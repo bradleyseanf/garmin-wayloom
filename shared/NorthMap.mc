@@ -24,61 +24,159 @@ class NorthMap {
     private var tile as String = "";
     private var cursor as Number = 0;
     private var direct as Boolean = false;
-    private const MARGIN = 24;
+    private var pad as Number = 0;
+    private var selected as Array<Number> = [];
+    private var weight as Number = 0;
+    // At rest, verify the actual road strokes inside the round bezel.
+    private var visible as Array<Number> = [];
+    private var checkedX as Number = 0;
+    private var checkedY as Number = 0;
+    private var sparse as Boolean = false;
+    var empty as Boolean = false;
     private const BATCH = 450;
+    private const COLORS = [0x0B1F1C,0x7B9D75,0x687C79,0x17566C,0x96A6A1,0x233D38,0x344F46,0x507168];
 
     function initialize() { window = new MapWindow(); }
 
     private function sx(x as Number) as Number { return ((x-mx)*p+cx).toNumber(); }
     private function sy(y as Number) as Number { return ((y-my)*p+cy).toNumber(); }
 
-    // A full area may contain thousands of points. Rasterize a bounded
-    // part of the static streets per callback. The trail and controls are
-    // always current and do not require another map decode.
-    private function mapLayer(dc as Dc, map as Neighborhood, first as Number, pad as Number) as Number {
-        var b = map.data;
+    // Scan the WM1 index once per viewport, never once per batch or drag event.
+    private function selectArea(map as Neighborhood) as Void {
+        tile = map.digest;
+        density = p;
+        anchorX = window.x;
+        anchorY = window.y;
+        cursor = 0;
+        weight = 0;
+        selected = [];
         var dx = (w/2+10+pad)/p;
         var dy = (h/2+10+pad)/p;
-        var l = ((mx-dx+4096)/32).toNumber();
-        var t = ((my-dy+4096)/32).toNumber();
-        var r = ((mx+dx+4096)/32).toNumber();
-        var bottom = ((my+dy+4096)/32).toNumber();
-        var n = map.offsets.size();
-        var colors = [0x0E1F1E,0x7B9D75,0x687C79,0x17566C,0x96A6A1];
-        var pens = p < s*0.30f ? [0,1,2,0,3] : p < s*0.5f ? [0,2,3,0,4] : [0,2,4,0,6];
-        var cost = 0;
+        var l = ((anchorX-dx+4096)/32).toNumber();
+        var t = ((anchorY-dy+4096)/32).toNumber();
+        var r = ((anchorX+dx+4096)/32).toNumber();
+        var bottom = ((anchorY+dy+4096)/32).toNumber();
         var boxes = map.boxes;
+        var n = boxes.size();
         var offsets = map.offsets;
-        var low = -8-pad;
-        var right = w+8+pad;
-        var foot = h+8+pad;
-        for (var j = first; j < n; j++) {
-            if (cost >= BATCH) { return j; }
+        var data = map.data;
+        for (var j = 0; j < n; j++) {
             var bb = boxes[j];
             if ((bb&255) > r || ((bb>>8)&255) < l || ((bb>>16)&255) > bottom || ((bb>>24)&255) < t) { continue; }
-            var at = offsets[j];
+            selected.add(j);
+            weight += data[offsets[j]+1]+2;
+        }
+    }
+
+    // A winding road's bounds can cover a whole neighborhood while all its
+    // segments miss the display. Test the closest point of each segment.
+    private function intersects(b as ByteArray, at as Number, limit as Float) as Boolean {
+        var lake = b[at] == 3;
+        var inside = false;
+        var n = b[at+1];
+        at += 6;
+        var x = areaX(b,at)-window.x;
+        var y = areaY(b,at)-window.y;
+        if (x*x+y*y <= limit) { return true; }
+        for (var i = 1; i < n; i++) {
+            at += 3;
+            var a = areaX(b,at)-window.x;
+            var c = areaY(b,at)-window.y;
+            if (a*a+c*c <= limit) { return true; }
+            var dx = a-x;
+            var dy = c-y;
+            var length = dx*dx+dy*dy;
+            var along = -(x*dx+y*dy);
+            if (along > 0 && along < length) {
+                var cross = x*dy-y*dx;
+                if (cross*cross <= limit*length) { return true; }
+            }
+            // A lake can fill the viewport without a visible shoreline.
+            if (lake && (y > 0) != (c > 0) && x > y*dx/dy) { inside = !inside; }
+            x = a;
+            y = c;
+        }
+        return inside;
+    }
+
+    private function findSparse(map as Neighborhood) as Boolean {
+        visible = [];
+        var radius = (w/2+4)/p;
+        var limit = radius*radius;
+        var boxes = map.boxes;
+        var n = selected.size();
+        var cost = 0;
+        // Stop early for dense areas. Never infer an empty view if this
+        // bounded test is incomplete.
+        for (var j = 0; j < n; j++) {
+            var index = selected[j];
+            var bb = boxes[index];
+            var dx = (bb&255)*32-4096-window.x;
+            if (dx < 0) { dx = window.x+4064-((bb>>8)&255)*32; }
+            var dy = ((bb>>16)&255)*32-4096-window.y;
+            if (dy < 0) { dy = window.y+4064-((bb>>24)&255)*32; }
+            if ((dx > 0 ? dx*dx : 0)+(dy > 0 ? dy*dy : 0) > limit) { continue; }
+            var at = map.offsets[index];
+            cost += map.data[at+1];
+            if (cost > BATCH) { return false; }
+            if (intersects(map.data,at,limit)) {
+                visible.add(index);
+                if (visible.size() > 6) { return false; }
+            }
+        }
+        return true;
+    }
+
+    // A zero budget means an incremental pass into the offscreen surface.
+    // Negative draws the few verified visible features. Positive samples the
+    // entire selection when no offscreen memory is available.
+    private function paint(dc as Dc, map as Neighborhood, first as Number, budget as Number) as Number {
+        var buffer = budget == 0;
+        var border = buffer ? pad : 0;
+        var x0 = cx+border-(buffer ? anchorX : window.x)*p;
+        var y0 = cy+border-(buffer ? anchorY : window.y)*p;
+        var right = w+2*border+8;
+        var foot = h+2*border+8;
+        var b = map.data;
+        var features = budget < 0 ? visible : selected;
+        var n = features.size();
+        var offsets = map.offsets;
+        var pens = p < s*0.30f ? [0,1,2,0,3] : p < s*0.5f ? [0,2,3,0,4] : [0,2,4,0,6];
+        var cost = 0;
+        var skip = 0;
+        var prev = -1;
+        for (var j = first; j < n; j++) {
+            if (buffer && cost >= BATCH) { return j; }
+            var at = offsets[features[j]];
             var kind = b[at];
             var count = b[at+1];
+            if (budget > 0 && weight > budget) {
+                if (skip > 0) { skip -= (count+2)*budget; continue; }
+                skip += (count+2)*(weight-budget);
+            }
             cost += count+2;
             at += 6;
-            dc.setColor(colors[kind],Graphics.COLOR_TRANSPARENT);
+            if (prev != kind) {
+                dc.setColor(COLORS[kind],Graphics.COLOR_TRANSPARENT);
+                var pen = (pens[kind]*s).toNumber();
+                dc.setPenWidth(pen < 1 ? 1 : pen);
+                prev = kind;
+            }
             if (kind == 3) {
                 var lake = [] as Array<Graphics.Point2D>;
                 for (var k = 0; k < count; k++) {
-                    lake.add([sx(areaX(b,at)),sy(areaY(b,at))]);
+                    lake.add([(areaX(b,at)*p+x0).toNumber(),(areaY(b,at)*p+y0).toNumber()]);
                     at += 3;
                 }
                 dc.fillPolygon(lake);
             } else {
-                var pen = (pens[kind]*s).toNumber();
-                dc.setPenWidth(pen < 1 ? 1 : pen);
-                var x = sx(areaX(b,at));
-                var y = sy(areaY(b,at));
+                var x = (areaX(b,at)*p+x0).toNumber();
+                var y = (areaY(b,at)*p+y0).toNumber();
                 at += 3;
                 for (var k = 1; k < count; k++) {
-                    var a = sx(areaX(b,at));
-                    var c = sy(areaY(b,at));
-                    if (!((x < low && a < low) || (y < low && c < low) || (x > right && a > right) ||
+                    var a = (areaX(b,at)*p+x0).toNumber();
+                    var c = (areaY(b,at)*p+y0).toNumber();
+                    if (!((x < -8 && a < -8) || (y < -8 && c < -8) || (x > right && a > right) ||
                           (y > foot && c > foot))) { dc.drawLine(x,y,a,c); }
                     x = a;
                     y = c;
@@ -92,66 +190,94 @@ class NorthMap {
     function discard() as Void {
         roads = null;
         tile = "";
+        selected = [];
         pending = false;
+        empty = false;
         direct = false;
     }
 
-    private function streets(dc as Dc, map as Neighborhood) as Void {
-        var pad = MARGIN;
-        var layer = roads;
-        if (layer != null && (layer.getWidth() != w+2*pad || layer.getHeight() != h+2*pad)) {
-            discard();
-            layer = null;
-        }
-        if (layer == null && !direct) {
+    private function allocate() as Void {
+        // Cover a typical swipe without a restart. The .get() object pins
+        // these indexed pixels until hide. Short fields need less padding.
+        pad = (w < h ? w : h)/4;
+        try {
+            // The static layer only needs five opaque colors. Keep the live
+            // trail, controls and marker on the antialiased watch display.
+            roads = Graphics.createBufferedBitmap({:width=>w+2*pad,:height=>h+2*pad,
+                :palette=>COLORS,:colorDepth=>4}).get() as Graphics.BufferedBitmap;
+        } catch (e) {
+            // Retry with a screen-sized indexed surface on smaller pools.
+            pad = 0;
             try {
-                layer = Graphics.createBufferedBitmap({:width=>w+2*pad,:height=>h+2*pad})
+                roads = Graphics.createBufferedBitmap({:width=>w,:height=>h,:palette=>COLORS})
                     .get() as Graphics.BufferedBitmap;
-                layer.getDc().setAntiAlias(true);
-                roads = layer;
-            } catch (e) {
-                layer = null;
-                try {
-                    layer = Graphics.createBufferedBitmap({:width=>w+2*pad,:height=>h+2*pad,
-                        :palette=>[0x0B1F1C,0x7B9D75,0x687C79,0x17566C,0x96A6A1,0x233D38,0x344F46,0x507168]
-                    }).get() as Graphics.BufferedBitmap;
-                    roads = layer;
-                } catch (fallback) { direct = true; }
-            }
+            } catch (fallback) { direct = true; }
         }
-        if (layer == null) {
-            // A constrained field can still draw a bounded map and live GPS.
-            mapLayer(dc,map,0,0);
-            return;
-        }
+    }
+
+    private function blit(dc as Dc, layer as Graphics.BufferedBitmap, dx as Number, dy as Number) as Void {
+        // Clip source and destination together. Long drags can expose an edge
+        // beyond the overscan until the new viewport is drawn on release.
+        var x = dx > pad ? dx-pad : 0;
+        var y = dy > pad ? dy-pad : 0;
+        var left = x+pad-dx;
+        var top = y+pad-dy;
+        var width = w-x;
+        var height = h-y;
+        if (dx < -pad) { width += dx+pad; }
+        if (dy < -pad) { height += dy+pad; }
+        if (width > 0 && height > 0) { dc.drawOffsetBitmap(x,y,left,top,width,height,layer); }
+    }
+
+    private function streets(dc as Dc, map as Neighborhood) as Void {
+        if (roads == null && !direct) { allocate(); }
+        var layer = roads;
         var dx = ((anchorX-window.x)*p).toNumber();
         var dy = ((anchorY-window.y)*p).toNumber();
-        var reuse = dragging ? w/3 : pad;
-        var surface = layer.getDc();
-        if (!tile.equals(map.digest) || density != p || dx.abs() > reuse || dy.abs() > reuse) {
-            tile = map.digest;
-            density = p;
-            anchorX = window.x;
-            anchorY = window.y;
-            cursor = 0;
+        var fresh = !tile.equals(map.digest) || density != p ||
+            (!dragging && (dx.abs() > pad || dy.abs() > pad));
+        if (fresh) {
+            selectArea(map);
             dx = 0;
             dy = 0;
-            surface.setColor(0x0B1F1C,0x0B1F1C);
-            surface.clear();
+            checkedX = w+1;
         }
-        if (cursor < map.offsets.size()) {
-            mx = anchorX;
-            my = anchorY;
-            cx += pad;
-            cy += pad;
-            cursor = mapLayer(surface,map,cursor,pad);
-            cx -= pad;
-            cy -= pad;
-            mx = window.x;
-            my = window.y;
-            pending = cursor < map.offsets.size();
+        if (!dragging && (dx != checkedX || dy != checkedY)) {
+            checkedX = dx;
+            checkedY = dy;
+            sparse = w == h && findSparse(map);
         }
-        dc.drawBitmap(dx-pad,dy-pad,layer);
+        if (layer != null) {
+            try {
+                // roads holds the locked .get() resource for this view's
+                // lifetime. A cache flag on a weak reference is unnecessary.
+                if (fresh) {
+                    var surface = layer.getDc();
+                    surface.setColor(0x0B1F1C,0x0B1F1C);
+                    surface.clear();
+                }
+                var n = selected.size();
+                if (cursor < n && (!dragging || fresh)) {
+                    var before = cursor;
+                    cursor = paint(layer.getDc(),map,cursor,0);
+                    pending = !dragging && cursor > before && cursor < n;
+                }
+                if (dragging || !sparse) {
+                    blit(dc,layer,dx,dy);
+                } else {
+                    // Draw sparse streets directly at rest as well, so a
+                    // firmware blit issue cannot hide a few nearby roads.
+                    paint(dc,map,0,-1);
+                }
+            } catch (e) { direct = true; }
+        }
+        if (direct || layer == null) {
+            roads = null;
+            direct = true;
+            pending = false;
+            paint(dc,map,0,dragging ? 120 : (sparse ? -1 : BATCH));
+        }
+        empty = !dragging && !pending && sparse && visible.size() == 0;
     }
 
     private function track(dc as Dc, live as Footpath) as Void {
@@ -168,7 +294,12 @@ class NorthMap {
         dc.setPenWidth(pen < 3 ? 3 : pen);
         var x = sx(xs[0]);
         var y = sy(ys[0]);
-        for (var i = 1; i < n; i++) {
+        // While moving, cap trail strokes and always retain both endpoints.
+        var step = dragging ? (n+63)/64 : 1;
+        var i = 0;
+        while (i < n-1) {
+            i += step;
+            if (i >= n) { i = n-1; }
             var nx = sx(xs[i]);
             var ny = sy(ys[i]);
             if (!((x < -8 && nx < -8) || (y < -8 && ny < -8) || (x > w+8 && nx > w+8) ||
@@ -189,6 +320,7 @@ class NorthMap {
     }
 
     function draw(dc as Dc, live as Footpath, map as Neighborhood?, zoom as Number) as Void {
+        if (w != dc.getWidth() || h != dc.getHeight()) { discard(); }
         w = dc.getWidth();
         h = dc.getHeight();
         cx = w/2;
@@ -203,6 +335,7 @@ class NorthMap {
         my = window.y;
         outside = window.outside;
         pending = false;
+        empty = false;
         if (map != null && mx.abs() <= map.radius+w/(2*p) && my.abs() <= map.radius+h/(2*p)) {
             streets(dc,map);
         }
