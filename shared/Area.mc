@@ -63,6 +63,9 @@ class Neighborhood {
                 if ((tail&0xC0) != 0x80) { return false; }
                 code = (code<<6) | (tail&0x3F);
             }
+            // Preserve the two spelling joiners accepted by Fieldpin. A
+            // joiner alone is not a visible name. Keep bidi controls blocked.
+            if (code == 0x200C || code == 0x200D) { continue; }
             if (code < 0xA0 || (extra == 2 && code < 0x800) || (extra == 3 && code < 0x10000) ||
                 (code >= 0xD800 && code <= 0xDFFF) || code > 0x10FFFF || code == 0x061C ||
                 (code >= 0x200B && code <= 0x200F) || (code >= 0x2028 && code <= 0x202E) ||

@@ -26,21 +26,28 @@ class AreaSync {
     private var replace as Boolean = false;
     private var connected as Boolean = false;
     private var retryAt as Number = 0;
+    // Multiple notifications during one pull need only one digest check.
+    // Leave it armed across reset(), including the final storage acknowledgement.
+    private var recheck as Boolean = false;
 
     function initialize() {
         seq = (System.getTimer() & 0x1fffffff) + (Time.now().value()%3600)*1000;
         area = savedArea();
     }
 
+    function phoneOnline() as Boolean { return System.getDeviceSettings().phoneConnected; }
+
     function show() as Void {
         visible = true;
-        connected = System.getDeviceSettings().phoneConnected;
+        connected = phoneOnline();
         retryAt = area == null ? Time.now().value()+20 : 0;
         Communications.registerForPhoneAppMessages(method(:receive));
         if (Time.now().value()-lastOpen >= 30) { start(); }
     }
 
     function hide() as Void {
+        if (recheck || pending != 0 || job != null) { lastOpen = 0; }
+        recheck = false;
         visible = false;
         estimate = null;
         Communications.registerForPhoneAppMessages(null);
@@ -51,12 +58,15 @@ class AreaSync {
         if (!visible || pending != 0 || job != null) { return; }
         tries = 0;
         lastOpen = Time.now().value();
-        if (System.getDeviceSettings().phoneConnected) { request(); }
+        if (phoneOnline()) {
+            recheck = false;
+            request();
+        }
     }
 
     function checkPhone(outside as Boolean) as Void {
         if (job != null) { return; }
-        if (!System.getDeviceSettings().phoneConnected) {
+        if (!phoneOnline()) {
             reset();
             tell("Open Fieldpin");
             return;
@@ -108,22 +118,28 @@ class AreaSync {
         fields["id"] = seq;
         fields["v"] = 1;
         fields["t"] = sent;
+        transmit(fields,seq);
+    }
+
+    function transmit(fields as Fields, id as Number) as Void {
         try {
-            Communications.transmit(fields,null,new MapDelivery(self,seq));
-        } catch(e) { failed(seq); }
+            Communications.transmit(fields,null,new MapDelivery(self,id));
+        } catch(e) { failed(id); }
     }
 
     function tick() as Void {
         if (!visible) { return; }
         var now = Time.now().value();
-        var online = System.getDeviceSettings().phoneConnected;
-        if (online && (!connected || (retryAt != 0 && now >= retryAt))) {
+        var online = phoneOnline();
+        if (online && !connected) { recheck = true; }
+        connected = online;
+        if (online && retryAt != 0 && now >= retryAt) {
             retryAt = 0;
             start();
         }
-        connected = online;
         if (pending != 0 && (now < sent || now-sent >= 14)) { failed(pending); }
         if (nextTry != 0 && now >= nextTry) { nextTry = 0; request(); }
+        if (online && recheck && job == null && pending == 0) { start(); }
         if (clearAt != 0 && now >= clearAt) {
             clearAt = 0;
             note = "";
@@ -140,7 +156,7 @@ class AreaSync {
     function failed(id as Number) as Void {
         if (!visible || pending == 0 || id != pending) { return; }
         pending = 0;
-        if (job != null && tries < 2 && System.getDeviceSettings().phoneConnected) {
+        if (job != null && tries < 2 && phoneOnline()) {
             tries++;
             nextTry = Time.now().value()+1;
             return;
@@ -152,15 +168,22 @@ class AreaSync {
 
     function receive(msg as Communications.PhoneAppMessage) as Void {
         var raw = msg.data;
-        if (!visible || !(raw instanceof Dictionary)) { return; }
-        var b = raw as Reply;
+        if (raw instanceof Dictionary) { handleReply(raw as Reply); }
+    }
+
+    function handleReply(b as Reply) as Void {
+        if (!visible) { return; }
         var now = Time.now().value();
         if ("areaReady".equals(b["op"])) {
             var stamp = integer(b["t"]);
-            if (integer(b["v"]) == 1 && stamp != null && stamp >= now-20 && stamp <= now+8 &&
-                job == null && (pending == 0 || now-sent >= 2)) {
-                pending = 0;
-                start();
+            if (integer(b["v"]) == 1 && stamp != null && stamp >= now-20 && stamp <= now+8) {
+                // A replacement invalidates the old phone session. Do not
+                // lose its hint while a part, query or confirmation is in flight.
+                recheck = true;
+                if (job == null && (pending == 0 || now-sent >= 2)) {
+                    pending = 0;
+                    start();
+                }
             }
             return;
         }
@@ -187,7 +210,8 @@ class AreaSync {
             job = transfer;
         } else if (!transfer.append(b)) {
             reset();
-            tell("Sync paused");
+            if (!recheck) { tell("Sync paused"); }
+            else { WatchUi.requestUpdate(); }
             return;
         }
         if (transfer.received < transfer.pieces) {
@@ -212,16 +236,22 @@ class AreaSync {
         send({"op"=>"astored","sid"=>accepted});
     }
 
-    private function store(bytes as ByteArray, hash as String) as Boolean {
+    function store(bytes as ByteArray, hash as String) as Boolean {
+        try { writeArea(bytes); } catch(e) { return false; }
         try {
-            Storage.setValue("nearby",bytes);
-            var check = Storage.getValue("nearby");
+            var check = readArea();
             if (check instanceof ByteArray && hash.equals(checksum(check))) { return true; }
-            var old = area;
-            if (old != null) { Storage.setValue("nearby",old.data); }
-            else { Storage.deleteValue("nearby"); }
-        } catch(e) { return false; }
+        } catch(e) { /* Failed readback needs the same rollback as a bad digest. */ }
+        var old = area;
+        try { writeArea(old != null ? old.data : null); } catch(e) { return false; }
         return false;
+    }
+
+    function readArea() as Object? { return Storage.getValue("nearby"); }
+
+    function writeArea(bytes as ByteArray?) as Void {
+        if (bytes != null) { Storage.setValue("nearby",bytes); }
+        else { Storage.deleteValue("nearby"); }
     }
 }
 

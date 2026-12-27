@@ -65,7 +65,9 @@ function streetUtf8(logger as Logger) as Boolean {
     var invalid = [ []b, [0x80]b, [0xC0,0xA0]b, [0xC3]b, [0xE0,0x80,0xAF]b,
         [0xED,0xA0,0x80]b, [0xF0,0x80,0x80,0xAF]b, [0xF4,0x90,0x80,0x80]b,
         [0xE3,0x41,0x8F]b, [65,0,66]b, [65,10]b, [65,127]b, [65,0xC2,0x85]b,
-        [32,32]b, [0xC2,0xA0]b, [65,0xE2,0x80,0xAE]b, [65,0xE2,0x80,0xA8]b
+        [32,32]b, [0xC2,0xA0]b, [65,0xE2,0x80,0xAE]b, [65,0xE2,0x80,0xA8]b,
+        [65,0xE2,0x80,0x8B,66]b, [65,0xE2,0x80,0x8E,66]b, [65,0xE2,0x80,0x8F,66]b,
+        [0xE2,0x80,0x8C]b, [32,0xE2,0x80,0x8D,32]b
     ] as Array<ByteArray>;
     for (var i = 0; i < invalid.size(); i++) {
         Test.assert(areaFrom(streetBytes(invalid[i])) == null);
@@ -76,6 +78,19 @@ function streetUtf8(logger as Logger) as Boolean {
     full.add(65);
     Test.assert(areaFrom(streetBytes(full)) == null);
     Test.assert(areaFrom(streetBytes([0xF0,0x9F,0x8C,0xB2]b)) != null);
+    return true;
+}
+
+// Fieldpin preserves ZWNJ and ZWJ in local names. One such label must not
+// prevent the other streets and paths in a valid area from being saved.
+(:test)
+function streetJoiners(logger as Logger) as Boolean {
+    var persian = areaFrom(streetBytes([0xD8,0xA8,0xE2,0x80,0x8C,0xD8,0xA8]b));
+    var indic = areaFrom(streetBytes([0xE0,0xA4,0x95,0xE0,0xA5,0x8D,0xE2,0x80,0x8D,0xE0,0xA4,0xB7]b));
+    if (persian == null || indic == null) { return false; }
+    Test.assertEqual("Main Rd",persian.nameFor(1));
+    Test.assertEqual("Main Rd",indic.nameFor(1));
+    Test.assert(persian.nameFor(2) != null && indic.nameFor(2) != null);
     return true;
 }
 
