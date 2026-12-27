@@ -8,13 +8,17 @@ class Transfer {
     var expected as String = "";
     var data as ByteArray = []b;
 
-    function offer(message as Reply) as Boolean {
+    function offer(message as Reply) as Boolean { return begin(message,MAX_BYTES); }
+
+    function areaOffer(message as Reply) as Boolean { return begin(message,MAX_AREA_BYTES); }
+
+    private function begin(message as Reply, limit as Number) as Boolean {
         var sid = integer(message["sid"]);
         var partCount = integer(message["n"]);
         var byteCount = integer(message["bytes"]);
         var hash = message["hash"];
         if (!"offer".equals(message["op"]) || sid == null || sid <= 0 || partCount == null ||
-            byteCount == null || byteCount < 28 || byteCount > MAX_BYTES ||
+            byteCount == null || byteCount < 28 || byteCount > limit ||
             partCount != (byteCount+CHUNK_BYTES-1)/CHUNK_BYTES || !(hash instanceof String) ||
             hash.length() != 44 || id != 0) { return false; }
         id = sid;

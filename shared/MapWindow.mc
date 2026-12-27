@@ -45,6 +45,11 @@ class MapWindow {
         var k = mapScale(level);
         var dx = (targetX-x)*k;
         var dy = (targetY-y)*k;
+        // A dot behind the scale or the top controls also needs a way back.
+        if (dy > 71 && dy < 164 && dx.abs() < 148) { return true; }
+        if (dy < -119 && dx.abs() < 111) { return true; }
+        var edge = dx.abs()-127;
+        if (edge*edge+(dy+87)*(dy+87) < 44*44) { return true; }
         return dx*dx+dy*dy > 176*176;
     }
 

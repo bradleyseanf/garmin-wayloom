@@ -27,6 +27,8 @@ class NearbyView extends Dial {
     private var sync as AreaSync;
     private var path as Footpath;
     private var map as NorthMap;
+    private var streetName as StreetName;
+    private var caption as Graphics.FontType;
     private var screen as NearbyPage = LIVE;
     private var clock as Timer.Timer;
     private var miles as Boolean;
@@ -54,6 +56,8 @@ class NearbyView extends Dial {
         pin = new StartPin();
         prompt = new GpsPrompt();
         map = new NorthMap();
+        streetName = new StreetName();
+        caption = WatchUi.loadResource(Rez.Fonts.Caption) as Graphics.FontType;
         pan = new MapPan(map.window);
         redraw = new Timer.Timer();
         clock = new Timer.Timer();
@@ -420,6 +424,15 @@ class NearbyView extends Dial {
             }
         }
         if (text.length() > 0) { chip(dc,246,text,INK); }
+        else if (street == NONE && !pan.moving && !map.outside && path.fix && area != null) {
+            // Tie the caption to the live, on-wrist position. Keep the
+            // marker clear when a drag places it behind the label.
+            var dotY = (map.window.targetY-map.window.y)*mapScale(zoom);
+            if (!map.window.manual || dotY < 10 || dotY > 92) {
+                var name = streetName.current(area,path);
+                if (name != null) { drawStreet(dc,name,small,caption,px(246),px(322),px(40)); }
+            }
+        }
         if (street != NONE) {
             capsule(dc,195,246,204,46,ACCENT);
             fit(dc,195,246,188,small,street == GET ? "Get streets" :

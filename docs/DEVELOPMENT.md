@@ -15,6 +15,12 @@ Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 
 
 GitHub Actions compiles both app sizes and the unit tests with minimal compile profiles built from the public specifications. Development artifacts use a new disposable signing key per run. Simulator tests run locally against Garmin's full profiles. Published release binaries use those official profiles and a private, offline signing key.
 
+## Offline labels
+
+An area request with `i = 2` accepts WM1 or WM2. A missing capability selects WM1. A WM2 package retains the WM1 geometry, changes the format byte to 2 and appends a name count, one index per feature and length-prefixed UTF-8 names. A zero index means unnamed. Water has no label. The name table has at most 255 entries of up to 48 bytes each. Geometry stays within 18,000 bytes. The entire package fits in 27 chunks of 900 bytes. Route transfers retain their original limits.
+
+A live fix must lie within 16 meters of the best named line. Another road with a different or missing name within seven meters of that distance suppresses the label. The watch looks up nearby segments in a small cache of bounding boxes. Exceeding the search budget hides the caption. Panning never changes the location used for matching.
+
 ## Publish a signed build
 
 Use Garmin’s official device profiles and your private key on your Mac. Set the new version in the manifest and keep the simulator open with no app running.

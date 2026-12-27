@@ -4,6 +4,8 @@ Open Wayloom and look for **GPS ready** with a solid blue dot. Your trail is lim
 
 Drag or swipe to look around. You can also tap a street to center it. Tap **+** or **−** to zoom. A bright green target means you’re browsing. Tap it to follow your position again. If your dot leaves the screen, **Recenter** points back to it. Use the top-left **×** or the Back button to exit.
 
+A street or trail name above the scale belongs to the blue dot, even when you pan. It disappears at uncertain intersections, away from mapped paths, or when the map has no name. For maps saved before Fieldpin 1.2, tap **Update my area** once to add names. Names work offline.
+
 ## Save nearby streets
 
 Pair your watch in Garmin Connect, then select and confirm it in [Fieldpin](https://github.com/bradleyseanf/fieldpin-ios). Tap **Maps** and **Use my area**. Allow a location reading. Open Wayloom near the phone and keep Fieldpin open until the watch reports **Map saved**.

@@ -88,6 +88,9 @@ class AreaSync {
             var map = area;
             fields["op"] = "area";
             fields["sid"] = 0;
+            // WM2 adds an offline name table. A legacy phone ignores this
+            // capability and responds with the same WM1 geometry.
+            fields["i"] = 2;
             if (manual) { fields["x"] = 1; }
             if (map != null) { fields["hash"] = map.digest; }
         } else {
@@ -179,7 +182,7 @@ class AreaSync {
                 return;
             }
             transfer = new Transfer();
-            if (!transfer.offer(b)) { reset(); tell("Sync paused"); return; }
+            if (!transfer.areaOffer(b)) { reset(); tell("Sync paused"); return; }
             pendingEstimate = mapHint(b["pin"],now);
             job = transfer;
         } else if (!transfer.append(b)) {

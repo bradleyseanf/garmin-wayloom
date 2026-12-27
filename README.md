@@ -10,7 +10,7 @@ Rename your download to `WAYLOOM.PRG`. Copy it to `GARMIN/APPS` over USB and dis
 
 ## Save streets before you go
 
-Open **Maps** in [Fieldpin for iPhone](https://github.com/bradleyseanf/fieldpin-ios). Tap **Use my area**, then open Wayloom nearby. Once saved, the streets work offline. Look for **GPS ready** and a solid blue dot. Drag to explore and tap the target or **Recenter** to follow yourself. Tap **×** to exit.
+Open **Maps** in [Fieldpin for iPhone](https://github.com/bradleyseanf/fieldpin-ios). Tap **Use my area**, then open Wayloom nearby. Once saved, the streets work offline. Look for **GPS ready** and a solid blue dot. The current street or trail name appears above the scale when available. Drag to explore and tap the target or **Recenter** to follow yourself. Tap **×** to exit.
 
 Want a map inside a Garmin run or walk? [Wayloom Workout](docs/MAPS.md#during-a-garmin-activity) is an optional data field. The regular app works on its own.
 

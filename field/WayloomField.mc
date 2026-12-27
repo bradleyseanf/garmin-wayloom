@@ -17,6 +17,7 @@ class WorkoutMap extends WatchUi.DataField {
     private var sync as AreaSync;
     private var path as Footpath;
     private var renderer as NorthMap;
+    private var streetName as StreetName;
     private var meters as Float = 0.0f;
     private var miles as Boolean;
     private var paused as Boolean = false;
@@ -26,6 +27,7 @@ class WorkoutMap extends WatchUi.DataField {
         sync = new AreaSync();
         path = new Footpath();
         renderer = new NorthMap();
+        streetName = new StreetName();
         miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
     }
 
@@ -81,6 +83,12 @@ class WorkoutMap extends WatchUi.DataField {
         badge(dc,text,h > 260 ? h-56 : h-24);
         if (h > 255 && w > 230) {
             var label = !path.fix ? "North up" : renderer.outside ? "Outside map" : "GPS ready";
+            if (h >= 354 && w >= 340 && path.fix && !renderer.outside) {
+                var name = streetName.current(sync.area,path);
+                if (name != null) {
+                    drawStreet(dc,name,Graphics.FONT_XTINY,Graphics.FONT_XTINY,h-106,w*7/10,44);
+                }
+            }
             badge(dc,label,45);
         }
     }

@@ -7,6 +7,7 @@ import Toybox.WatchUi;
 
 const CHUNK_BYTES = 900;
 const MAX_BYTES = 18000;
+const MAX_AREA_BYTES = 24300;
 
 function unbase64(text as String) as ByteArray? {
     try {
