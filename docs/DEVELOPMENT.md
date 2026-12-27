@@ -1,0 +1,19 @@
+# Development
+
+Install [Garmin's SDK Manager](https://developer.garmin.com/connect-iq/sdk/) and download Connect IQ 9.3.1 with both [41 mm](https://developer.garmin.com/connect-iq/articles/device-reference/venu441mm.html) and [45 mm](https://developer.garmin.com/connect-iq/articles/device-reference/venu445mm.html) Venu 4 devices. Put the SDK's bin folder on PATH and use Java 17. Follow [Garmin's signing instructions](https://developer.garmin.com/connect-iq/connect-iq-basics/getting-started/) to create your own key outside the checkout. Keep it private and back it up.
+
+```sh
+export GARMIN_KEY="/path/outside/the/repository/developer_key.der"
+scripts/build.sh release
+connectiq
+scripts/build.sh test
+scripts/build.sh run 41
+```
+
+Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45` for the larger watch. The release command writes both watch binaries to `bin/`. Use `scripts/build.sh package` to prepare an IQ file for store submission.
+
+GitHub Actions compiles both app sizes and the unit tests with minimal compile profiles built from the public specifications. Development artifacts use a new disposable signing key per run. Simulator tests run locally against Garmin's full profiles. Published release binaries use those official profiles and a private, offline signing key.
+
+## Artwork
+
+The launcher and vector mark are original. Gabarito provides labels and Anybody supplies the display figures where used. The font sources come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl) under the SIL Open Font License. See [licenses](../licenses). The two asset folders hold native-resolution glyph atlases and icons. The product images use captures from the Garmin simulator.
