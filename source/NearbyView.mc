@@ -28,6 +28,14 @@ class NearbyView extends Dial {
     private var checkAt as Number = 0;
     private var allowRetry as Number = 0;
     private var waitingOutside as Boolean = false;
+    private var fallbackUsed as Boolean = false;
+    private var dragActive as Boolean = false;
+    private var dragX as Number = 0;
+    private var dragY as Number = 0;
+    private var moved as Boolean = false;
+    private var lastMotion as Number = -1000;
+    private var drawAt as Number = 0;
+    private var notified as Boolean = false;
 
     function initialize() {
         Dial.initialize();
@@ -41,13 +49,20 @@ class NearbyView extends Dial {
 
     function onShow() as Void {
         sync.show();
+        dragActive = false;
+        notified = false;
+        fallbackUsed = false;
         since = Time.now().value();
         screen = LIVE;
         clock.start(method(:tick),1000,true);
         pin = new StartPin();
+        map.dragging = false;
         waitingOutside = false;
-        gps = startPosition(method(:position));
-        allowRetry = since+12;
+        // Start with the watch's normal acquisition policy. A cold start can
+        // take several minutes. Do not continuously reset the receiver.
+        gps = startDefaultPosition(method(:position));
+        if (!gps) { gps = startPosition(method(:position)); fallbackUsed = true; }
+        allowRetry = since+20;
         checkAt = since+2;
         readLatest();
     }
@@ -55,6 +70,7 @@ class NearbyView extends Dial {
     function onHide() as Void {
         clock.stop();
         sync.hide();
+        map.discard();
         if (gps) { stopPosition(); }
         gps = false;
         path.fix = false;
@@ -82,13 +98,20 @@ class NearbyView extends Dial {
         if (freshFix(info.accuracy,stamp,now) && (event || (stamp != null && stamp >= now-5))) {
             if (stamp != null && stamp < last) { return; }
             path.locate(pair[0],pair[1],true);
-            if (path.fix) { last = stamp == null ? now : stamp; }
+            if (path.fix) {
+                last = stamp == null ? now : stamp;
+                if (!notified) {
+                    notified = true;
+                    pulse();
+                }
+            }
         } else if (path.base || !pin.reading(info.accuracy,stamp,now,pair[0],pair[1])) { return; }
         if (screen == LIVE) { WatchUi.requestUpdate(); }
     }
 
     function tick() as Void {
         sync.tick();
+        if (map.pending && screen == LIVE) { WatchUi.requestUpdate(); }
         var now = Time.now().value();
         if (path.fix && (now < last || now-last > 15)) {
             path.fix = false;
@@ -100,6 +123,13 @@ class NearbyView extends Dial {
         if (now >= checkAt) {
             checkAt = now+2;
             readLatest();
+        }
+        if (path.fix) { return; }
+        if (now-since >= 100 && !fallbackUsed && !path.base && pin.until < now) {
+            // Retry once with the best supported satellite configuration.
+            // A second cold start is never scheduled automatically.
+            retry();
+            return;
         }
         if (now-since >= 25 && !waitingOutside) {
             waitingOutside = true;
@@ -116,7 +146,8 @@ class NearbyView extends Dial {
         if (path.fix || now < allowRetry) { return; }
         if (gps) { stopPosition(); }
         gps = startPosition(method(:position));
-        allowRetry = now+20;
+        fallbackUsed = true;
+        allowRetry = now+30;
         since = now;
         waitingOutside = false;
         readLatest();
@@ -139,22 +170,122 @@ class NearbyView extends Dial {
 
     function zoomIn() as Void {
         if (screen != LIVE) { back(); return; }
-        zoom = (zoom+1)%3;
+        zoom = zoom < 2 ? zoom+1 : -2;
         WatchUi.requestUpdate();
+    }
+
+    function hasMap() as Boolean {
+        return screen == LIVE && (sync.area != null || path.base);
+    }
+
+    private function recentGesture() as Boolean {
+        var elapsed = System.getTimer()-lastMotion;
+        return elapsed >= 0 && elapsed < 250;
+    }
+
+    private function shift(dx as Number,dy as Number) as Void {
+        map.window.move(dx,dy,zoom);
+        lastMotion = System.getTimer();
+        // Coalesce intermediate drags on a dense area, keeping the final
+        // touch position even if a frame is skipped.
+        if (lastMotion >= drawAt || lastMotion < drawAt-1000) {
+            drawAt = lastMotion+55;
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function drag(kind as WatchUi.DragType,x as Number,y as Number) as Boolean {
+        if (!hasMap()) { return false; }
+        if (kind == WatchUi.DRAG_TYPE_START) {
+            dragActive = true;
+            moved = false;
+            dragX = x;
+            dragY = y;
+            return true;
+        }
+        if (!dragActive) {
+            if (kind == WatchUi.DRAG_TYPE_CONTINUE && !recentGesture()) {
+                dragActive = true;
+                moved = false;
+                dragX = x;
+                dragY = y;
+                return true;
+            }
+            return recentGesture();
+        }
+        if (moved || (x-dragX).abs()+(y-dragY).abs() >= 5) {
+            moved = true;
+            shift(x-dragX,y-dragY);
+            dragX = x;
+            dragY = y;
+        }
+        if (kind == WatchUi.DRAG_TYPE_STOP) {
+            dragActive = false;
+            if (moved) { WatchUi.requestUpdate(); }
+        }
+        return true;
+    }
+
+    function finishDrag(x as Number,y as Number) as Boolean {
+        if (dragActive) {
+            drag(WatchUi.DRAG_TYPE_STOP,x,y);
+            if (moved) { return true; }
+        }
+        return recentGesture();
+    }
+
+    function swipe(dir as WatchUi.SwipeDirection) as Boolean {
+        if (!hasMap()) {
+            if (dir == WatchUi.SWIPE_RIGHT) { return back(); }
+            options();
+            return true;
+        }
+        if (dragActive) {
+            dragActive = false;
+            if (moved) { WatchUi.requestUpdate(); return true; }
+        }
+        if (recentGesture()) { return true; }
+        if (dir == WatchUi.SWIPE_RIGHT) { shift(105,0); }
+        else if (dir == WatchUi.SWIPE_LEFT) { shift(-105,0); }
+        else if (dir == WatchUi.SWIPE_UP) { shift(0,-105); }
+        else { shift(0,105); }
+        return true;
+    }
+
+    function flick(x as Number,y as Number,direction as Number) as Boolean {
+        if (!hasMap()) { return false; }
+        if (finishDrag(x,y)) { return true; }
+        if (direction < 45 || direction >= 315) { return swipe(WatchUi.SWIPE_UP); }
+        if (direction < 135) { return swipe(WatchUi.SWIPE_RIGHT); }
+        if (direction < 225) { return swipe(WatchUi.SWIPE_DOWN); }
+        return swipe(WatchUi.SWIPE_LEFT);
     }
 
     function tap(x as Number, y as Number) as Void {
         if (screen == LIVE) {
+            if (recentGesture()) { return; }
             if (hitsMapExit(x,y)) { back(); return; }
             if (sync.area == null && !path.base) {
                 if (sync.percent < 0 && y >= 272 && x >= 82 && x <= 308) { sync.checkPhone(); }
-                else if (y < 193 && (waitingOutside || !gps)) { retry(); }
+                else if (y < 200) { retry(); }
                 else { options(); }
-            } else if (y > 275) {
-                if (x < 220 && sync.area == null) { sync.checkPhone(); }
+            } else if (x >= 280 && x <= 366 && y >= 68 && y <= 150) {
+                var browsing = map.window.manual;
+                map.window.follow();
+                if (!browsing && !path.fix && sync.area != null) { sync.checkPhone(); }
+            } else if (y >= 270 && y <= 354 && x >= 40 && x <= 350) {
+                if (x < 119) { if (zoom > -2) { zoom--; } }
+                else if (x < 193) { map.window.follow(); }
+                else if (x < 258) { if (zoom < 2) { zoom++; } }
                 else { options(); }
-            } else if (y <= 70 && !path.fix && (waitingOutside || !gps)) { retry(); }
-            else { zoomIn(); }
+            } else if (y <= 78) {
+                if (!path.fix) { retry(); }
+                map.window.follow();
+            } else if ((x-195).abs()+(y-195).abs() > 18) {
+                // A precise one-tap alternative on firmware that sends only
+                // long cardinal swipes instead of continuous drag events.
+                map.window.move(195-x,195-y,zoom);
+            } else { map.window.follow(); }
         } else if (screen == MENU) {
             if (y >= 71 && y < 142) {
                 sync.checkPhone();
@@ -185,8 +316,9 @@ class NearbyView extends Dial {
             label(dc,195,59,small,"Offline maps",ACCENT);
             label(dc,195,114,small,"In Fieldpin, open Maps.",INK);
             label(dc,195,149,small,"Choose Use my area.",INK);
-            label(dc,195,208,small,"North is up.",SUBTLE);
-            label(dc,195,242,small,"Tap the map to zoom.",SUBTLE);
+            label(dc,195,201,small,"Drag or tap to move.",SUBTLE);
+            label(dc,195,236,small,"Tap the target to follow.",SUBTLE);
+            label(dc,195,268,small,"Blue means GPS ready.",SUBTLE);
             label(dc,195,306,small,"Back",ACCENT);
         } else {
             label(dc,195,58,small,"Map credits",ACCENT);
@@ -211,6 +343,40 @@ class NearbyView extends Dial {
         line(dc,78,98,58,118,5,INK);
     }
 
+    private function locator(dc as Dc,x as Number,y as Number,color as Number) as Void {
+        paint(dc,color);
+        dc.setPenWidth(px(4));
+        dc.drawCircle(px(x),px(y),px(12));
+        for (var i = -1; i <= 1; i += 2) {
+            line(dc,x+i*12,y,x+i*19,y,4,color);
+            line(dc,x,y+i*12,x,y+i*19,4,color);
+        }
+    }
+
+    private function chip(dc as Dc,y as Number,text as String,color as Number) as Void {
+        var width = dc.getTextWidthInPixels(text,small)/scale+34;
+        if (width > 224) { width = 224; }
+        capsule(dc,195,y,width,44,BLACK);
+        fit(dc,195,y,196,small,text,color);
+    }
+
+    private function controls(dc as Dc) as Void {
+        closeButton(dc);
+        var browse = map.window.manual;
+        disc(dc,322,108,31,browse ? ACCENT : 0x577369);
+        disc(dc,322,108,29,browse ? ACCENT : BLACK);
+        locator(dc,322,108,browse ? BLACK : ACCENT);
+        if (!browse && path.fix) { disc(dc,322,108,4,ACCENT); }
+        capsule(dc,195,308,268,64,BLACK);
+        line(dc,79,308,103,308,5,zoom > -2 ? ACCENT : 0x70837F);
+        fit(dc,155,299,78,small,map.scaleText(miles),INK);
+        map.scaleBar(dc,px(155),px(323),miles);
+        var plus = zoom < 2 ? ACCENT : 0x70837F;
+        line(dc,213,308,237,308,5,plus);
+        line(dc,225,296,225,320,5,plus);
+        for (var i = -1; i <= 1; i++) { disc(dc,290+i*11,308,3.4f,INK); }
+    }
+
     function onUpdate(dc as Dc) as Void {
         begin(dc);
         if (screen != LIVE) { info(dc); return; }
@@ -218,13 +384,12 @@ class NearbyView extends Dial {
         var text = sync.note;
         if (sync.percent >= 0) { text = "Saving "+sync.percent+"%"; }
         if (area == null && !path.base) {
-            disc(dc,195,73,42,0x213C34);
-            disc(dc,195,73,29,0x355944);
-            disc(dc,195,73,16,INK);
-            disc(dc,195,73,11,0x269DF2);
-            fit(dc,195,155,340,title,text.length() == 0 ? finding() : text,INK);
-            fit(dc,195,210,340,small,waitingOutside ? "Step outside for GPS." : "Your trail starts with GPS.",SUBTLE);
-            fit(dc,195,245,338,small,"Save streets with Fieldpin.",INK);
+            disc(dc,195,73,40,0x213C34);
+            locator(dc,195,73,WARN);
+            fit(dc,195,152,342,title,finding(),INK);
+            fit(dc,195,205,340,small,!gps ? "Check location access." :
+                waitingOutside ? "Step outside for GPS." : "Your trail starts with GPS.",SUBTLE);
+            fit(dc,195,243,338,small,text.length() == 0 ? "Save streets with Fieldpin." : text,INK);
             if (sync.percent < 0) { button(dc,310,"Get map",ACCENT); }
             else { row(dc,310,"Options"); }
             closeButton(dc);
@@ -240,40 +405,18 @@ class NearbyView extends Dial {
             }
             if (pin.usable(area,now)) { point = pin.point; }
         }
+        map.dragging = dragActive && moved;
         map.draw(dc,point,area,zoom);
-        if (point != path) {
-            dc.setPenWidth(px(3));
-            paint(dc,BLACK);
-            dc.drawCircle(px(195),px(195),px(24));
-            paint(dc,INK);
-            dc.drawCircle(px(195),px(195),px(21));
-            disc(dc,195,195,8,0x269DF2);
-        }
-        closeButton(dc);
+        if (map.pending) { WatchUi.requestUpdate(); }
+        var state = path.fix ? "GPS ready" : path.base && gps ? "GPS lost" : finding();
+        chip(dc,44,state,path.fix ? ACCENT : WARN);
         if (text.length() == 0) {
             if (point != path) { text = pin.caption; }
-            else if (!path.fix && path.base) { text = "GPS lost"; }
-            else if (!path.fix) { text = waitingOutside ? "Saved area" : finding(); }
             else if (map.outside) { text = "Outside map"; }
-            else if (area == null) { text = "Live trail"; }
-            else { text = "N"; }
+            else if (area == null) { text = measure(path.distance,miles); }
         }
-        var wide = dc.getTextWidthInPixels(text,small)/scale+34;
-        if (wide < 46) { wide = 46; }
-        capsule(dc,195,44,wide,44,BLACK);
-        fit(dc,195,44,206,small,text,text.equals("N") ? INK : ACCENT);
-        capsule(dc,195,318,211,68,BLACK);
-        if (area == null) {
-            label(dc,167,318,small,"Get map",ACCENT);
-        } else if (path.base && map.outside) {
-            fit(dc,167,318,128,small,measure(path.distance,miles),ACCENT);
-        } else {
-            label(dc,167,308,small,map.scaleText(miles),INK);
-            map.scaleBar(dc,px(167),px(336),miles);
-        }
-        for (var i = -1; i <= 1; i++) {
-            capsule(dc,259,318+i*10,29,4,ACCENT);
-        }
+        if (text.length() > 0) { chip(dc,246,text,INK); }
+        controls(dc);
     }
 }
 
@@ -295,9 +438,23 @@ class NearbyInput extends WatchUi.BehaviorDelegate {
         return true;
     }
     function onSwipe(evt as SwipeEvent) as Boolean {
-        if (evt.getDirection() == WatchUi.SWIPE_RIGHT) { return view.back(); }
-        view.options();
-        return true;
+        return view.swipe(evt.getDirection());
+    }
+    function onDrag(evt as DragEvent) as Boolean {
+        var p = evt.getCoordinates();
+        return view.drag(evt.getType(),(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
+    }
+    function onHold(evt as ClickEvent) as Boolean {
+        var p = evt.getCoordinates();
+        return view.drag(WatchUi.DRAG_TYPE_START,(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
+    }
+    function onRelease(evt as ClickEvent) as Boolean {
+        var p = evt.getCoordinates();
+        return view.finishDrag((p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
+    }
+    function onFlick(evt as FlickEvent) as Boolean {
+        var p = evt.getCoordinates();
+        return view.flick((p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber(),evt.getDirection());
     }
     function onBack() as Boolean { return view.back(); }
 }

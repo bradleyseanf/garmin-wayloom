@@ -6,25 +6,20 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
+import time
 import xml.etree.ElementTree as ET
 
+import release_gate as gate
+from release_gate import require, run
+
 ROOT = Path(__file__).resolve().parents[1]
+LOCK = ROOT / 'release/SHA256SUMS'
 APP = ET.parse(ROOT / "resources/strings.xml").findtext("string[@id='AppName']")
 REPO = "bradleyseanf/garmin-" + APP.lower()
 VERSION = ET.parse(ROOT / "manifest.xml").getroot()[0].attrib["version"]
 TAG = "v" + VERSION
 PRODUCTS = [APP] + (["WayloomWorkout"] if (ROOT / "field.xml").exists() else [])
 FILES = sorted(f"{name}-{size}mm.prg" for name in PRODUCTS for size in (41, 45))
-
-
-def require(condition, message):
-    if not condition:
-        sys.exit(message)
-
-
-def run(*arguments):
-    return subprocess.check_output(arguments, cwd=ROOT, timeout=90).decode().strip()
 
 
 def api(path, *args):
@@ -45,30 +40,23 @@ def sums(binaries):
     return "".join(lines).encode("ascii")
 
 
-def verify_builds(sha):
-    for branch in ("dev", "main"):
-        require(api(f"git/ref/heads/{branch}")["object"]["sha"] == sha,
-                f"The {branch} branch has changed.")
-        runs = api(f"actions/workflows/venu.yml/runs?branch={branch}&head_sha={sha}&event=push&per_page=1")
-        require(runs["workflow_runs"] and runs["workflow_runs"][0]["conclusion"] == "success",
-                f"Wait for a successful push build on {branch}.")
-    existing = api(f"git/matching-refs/tags/{TAG}")
-    require(not any(tag["ref"] == "refs/tags/" + TAG for tag in existing), "That tag already exists.")
+def verify_builds(sha, dev_only=False):
+    gate.verify_builds(REPO, "venu", sha, dev_only)
+    require(not gate.tagged(REPO, TAG), "That tag already exists.")
 
 
-def stage(notes):
+def local_key():
     require(not os.environ.get("CI"), "The signing step runs on your own Mac.")
-    require(run("gh", "api", "user", "--jq", ".login") == REPO.split("/")[0], "Use the release owner account.")
-    require(not run("git", "status", "--porcelain"), "Commit your changes first.")
     key = Path(os.environ["GARMIN_KEY"]).resolve(strict=True)
     require(ROOT not in key.parents and key.is_file(), "Keep the signing key outside the repository.")
-    notes = Path(notes).resolve(strict=True)
-    require(notes.is_file() and notes.suffix == ".md" and notes != key, "Choose a Markdown notes file.")
-    sha = run("git", "rev-parse", "HEAD")
-    verify_builds(sha)
-    for mode in ("test", "release", "package"):
-        subprocess.run(["scripts/build.sh", mode], cwd=ROOT, check=True, timeout=420)
-    require(not run("git", "status", "--porcelain"), "Unexpected build changes.")
+    return key
+
+
+def build(mode):
+    subprocess.run(["scripts/build.sh", mode], cwd=ROOT, check=True, timeout=420)
+
+
+def outputs():
     folder = ROOT / "bin"
     files = [folder / name for name in FILES]
     checksum = folder / "SHA256SUMS"
@@ -76,28 +64,74 @@ def stage(notes):
             "Build outputs cannot be symlinks.")
     data = sums({path.name: path.read_bytes() for path in files})
     checksum.write_bytes(data)
+    return files, checksum, data
+
+
+def prepare():
+    local_key()
+    build("release")
+    _, _, manifest = outputs()
+    require(not LOCK.parent.is_symlink() and not LOCK.is_symlink(), "Check the release path.")
+    LOCK.parent.mkdir(exist_ok=True)
+    LOCK.write_bytes(manifest)
+    print(f"Commit release/SHA256SUMS with {TAG} and push dev.")
+
+
+def drafts_for(sha):
+    return [r for r in api("releases?per_page=100") if r["draft"] and
+            r["tag_name"] == TAG and r["target_commitish"] == sha]
+
+
+def stage(notes, before_main):
+    key = local_key()
+    require(run("gh", "api", "user", "--jq", ".login") == REPO.split("/")[0], "Use the release owner account.")
+    require(not run("git", "status", "--porcelain"), "Commit your changes first.")
+    notes = Path(notes).resolve(strict=True)
+    require(notes.is_file() and notes.suffix == ".md" and notes != key, "Choose a Markdown notes file.")
+    sha = run("git", "rev-parse", "HEAD")
+    verify_builds(sha, before_main)
+    require(not drafts_for(sha), "A draft exists. Review the draft and retry its publish job.")
+    for mode in ("test", "release", "package"):
+        build(mode)
+    require(not run("git", "status", "--porcelain"), "Unexpected build changes.")
+    files, checksum, data = outputs()
+    require(LOCK.is_file() and not LOCK.is_symlink() and LOCK.read_bytes() == data,
+            "Signed files differ. Run prepare with the intended profiles and commit the checksums.")
+    verify_builds(sha, before_main)
     run("gh", "release", "create", TAG, "--repo", REPO, "--draft", "--target", sha,
         "--title", f"{APP} {VERSION}", "--notes-file", str(notes), *map(str, files), str(checksum))
-    drafts = [r for r in api("releases?per_page=100") if r["draft"] and
-              r["tag_name"] == TAG and r["target_commitish"] == sha]
+    for attempt in range(8):
+        drafts = drafts_for(sha)
+        if drafts:
+            break
+        time.sleep(2)
     require(len(drafts) == 1, "Expected exactly one draft for this revision.")
     release_id = drafts[0]["id"]
     print(f"Draft {release_id}, SHA256SUMS {digest(data)}")
-    print(run("gh", "workflow", "run", "release.yml", "--repo", REPO, "--ref", "main",
-              "-f", f"release_id={release_id}", "-f", f"checksum={digest(data)}"))
+    if before_main:
+        print("Fast-forward main to this commit. A passing main build will publish the signed draft.")
+    else:
+        print(run("gh", "workflow", "run", "release.yml", "--repo", REPO, "--ref", "main",
+                  "-f", f"release_id={release_id}", "-f", f"checksum={digest(data)}"))
 
 
 def publish():
     env = os.environ
-    require(env["GITHUB_REPOSITORY"] == REPO and env["GITHUB_REF"] == "refs/heads/main"
-            and env["GITHUB_ACTOR"] == REPO.split("/")[0]
-            and env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Owner dispatch on main required.")
-    sha = env["GITHUB_SHA"]
-    release_id, checksum = env["RELEASE_ID"], env["CHECKSUM"]
-    require(re.fullmatch(r"[0-9]{1,19}", release_id) and re.fullmatch(r"[0-9a-f]{64}", checksum),
-            "Malformed release inputs.")
-    require(run("git", "rev-parse", "HEAD") == sha, "Incorrect checkout.")
+    sha = gate.authorize(REPO)
+    if gate.tagged(REPO, TAG):
+        print(f"{TAG} already exists. Leaving it unchanged.")
+        return
+    require(LOCK.is_file() and not LOCK.is_symlink(), "Commit release/SHA256SUMS before promotion.")
+    checksum = digest(LOCK.read_bytes())
     verify_builds(sha)
+    if env["GITHUB_EVENT_NAME"] == "push":
+        drafts = drafts_for(sha)
+        require(len(drafts) == 1, "Missing signed draft. Run release.py stage on the same commit.")
+        release_id = str(drafts[0]["id"])
+    else:
+        release_id = env["RELEASE_ID"]
+        require(env.get("CHECKSUM") == checksum, "Checksum does not match this commit.")
+    require(re.fullmatch(r"[0-9]{1,19}", release_id), "Malformed release ID.")
     path = "releases/" + release_id
     draft = api(path)
     require(draft["draft"] and not draft["prerelease"] and draft["author"]["login"] == env["GITHUB_ACTOR"]
@@ -106,7 +140,7 @@ def publish():
             "The draft must contain just the programs and their checksums.")
     blobs = {}
     for asset in draft["assets"]:
-        require(asset["state"] == "uploaded" and 0 < asset["size"] <= 2_000_000, "Bad upload.")
+        require(asset["uploader"]["login"] == env["GITHUB_ACTOR"] and asset["state"] == "uploaded" and 0 < asset["size"] <= 2_000_000, "Bad upload.")
         data = subprocess.check_output(["gh", "api", f"repos/{REPO}/releases/assets/{asset['id']}",
                                         "-H", "Accept: application/octet-stream"], timeout=60)
         require(len(data) == asset["size"] and asset["digest"] == "sha256:" + digest(data), "Broken asset.")
@@ -119,7 +153,7 @@ def publish():
         "draft", "prerelease", "tag_name", "target_commitish", "name", "body", "author"
     )), "Draft changed during verification.")
     def inventory(release):
-        return sorted((a["id"], a["name"], a["size"], a["digest"], a["state"]) for a in release["assets"])
+        return sorted((a["id"], a["name"], a["size"], a["digest"], a["state"], a["uploader"]["login"]) for a in release["assets"])
     require(inventory(latest) == inventory(draft), "Uploads changed during verification.")
     verify_builds(sha)
     published = api(path, "--method", "PATCH", "-F", "draft=false", "-f", "make_latest=true")
@@ -133,10 +167,15 @@ if __name__ == "__main__":
         require(ET.parse(ROOT / "field.xml").getroot()[0].attrib["version"] == VERSION, "Field version mismatch.")
     parser = argparse.ArgumentParser(description=__doc__)
     tasks = parser.add_subparsers(dest="task", required=True)
-    tasks.add_parser("stage").add_argument("notes")
+    tasks.add_parser("prepare")
+    staging = tasks.add_parser("stage")
+    staging.add_argument("notes")
+    staging.add_argument("--before-main", action="store_true")
     tasks.add_parser("publish")
     args = parser.parse_args()
-    if args.task == "stage":
-        stage(args.notes)
+    if args.task == "prepare":
+        prepare()
+    elif args.task == "stage":
+        stage(args.notes, args.before_main)
     else:
         publish()

@@ -19,6 +19,10 @@ function startPosition(listener as (Method(info as Position.Info) as Void)) as B
             return true;
         }
     } catch (e) { /* Continue with the user's system configuration. */ }
+    return startDefaultPosition(listener);
+}
+
+function startDefaultPosition(listener as (Method(info as Position.Info) as Void)) as Boolean {
     try {
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS,listener);
         return true;

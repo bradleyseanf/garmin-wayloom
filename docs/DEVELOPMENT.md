@@ -17,15 +17,19 @@ GitHub Actions compiles both app sizes and the unit tests with minimal compile p
 
 ## Publish a signed build
 
-The owner first pushes the same commit to dev and main and waits for both builds to pass. Use the official SDK profiles and leave Connect IQ Simulator open with no other app running. Check the version in the manifest and prepare a short public Markdown release note.
+Use Garmin’s official device profiles and your private key on your Mac. Set the new version in the manifest and keep the simulator open with no app running.
 
-```sh
-python3 scripts/release.py stage /path/to/notes.md
-```
+1. Run `python3 scripts/release.py prepare`. Review and commit `release/SHA256SUMS` with the changes. Push `dev` and wait for a passing build.
+2. Run `python3 scripts/release.py stage /path/to/notes.md --before-main`. Both sizes run through the simulator tests. The signed programs are rebuilt and compared to the committed hashes. Only the PRGs and their checksums go to a GitHub draft.
+3. Fast-forward `main` to that same commit. A successful owner push publishes the signed draft automatically after the build passes. Existing tags are left alone.
 
-This runs both sizes in the simulator, builds the watch and store files, then uploads only the signed PRG files and SHA256SUMS to a draft. The owner-only release workflow on main checks the branch builds, tag, author, exact asset list, downloaded bytes and checksum supplied by the Mac. Only then does it publish. Store packages and the private signing key stay on the Mac.
+The release job checks the owner, both branch heads, build records, version, draft author, uploaders, expected filenames and every downloaded byte against the committed checksums. Pull requests have no publishing rights. Store packages and the signing key stay on the Mac. Keep a secure offline backup of the key.
 
-For an interrupted publish, inspect the draft before retrying the same release ID and original checksum from Actions. The key is required for updates to the same app. Keep an encrypted offline backup.
+If you promoted first, run the same stage command without `--before-main` after both branch builds pass. If a draft already exists, check it before retrying **Publish watch release** on `main` with the saved draft ID and checksum. The workflow never replaces an existing release.
+
+## Ongoing checks
+
+Dependabot groups GitHub Actions updates on Mondays. GitHub scans the workflow and Python tools with CodeQL. Garmin’s compiler checks Monkey C, which CodeQL does not analyze. Gitleaks scans the current tree and Git history. Automation uses short-lived job tokens. No publisher key is stored in GitHub.
 
 ## Artwork
 

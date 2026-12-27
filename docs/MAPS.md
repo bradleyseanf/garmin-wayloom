@@ -1,6 +1,8 @@
 # Wayloom
 
-Open Wayloom to start a live trail. North is up. Your GPS position is blue, your path is lime and the dot at the other end is where you started. Tap the map to change scale. The top-left **×**, the Back button and a swipe right all exit the main map.
+Open Wayloom and look for **GPS ready** with a solid blue dot. Your trail is lime and the dot at its far end marks your start. North is up.
+
+Drag or swipe to look around. You can also tap a street to center it. Tap **+** or **−** to zoom. A bright green target means you’re browsing. Tap it to follow your position again. Use the top-left **×** or the Back button to exit.
 
 ## Save nearby streets
 
@@ -10,9 +12,9 @@ Pair your watch in Garmin Connect, then select and confirm it in [Fieldpin](http
 
 ## Waiting for GPS
 
-A saved map appears even indoors. A marked **iPhone estimate**, **Approximate** or **Last location** can help you orient yourself. An estimate never adds distance or draws your trail. The iPhone estimate is rounded to a 50 m grid and expires two minutes after the reading.
+**Map saved** confirms the transfer. The GPS status stays at the top. The watch gives a short vibration at the first good position. **GPS lost** means the position is stale. A hollow ring marked **iPhone estimate**, **Approximate** or **Last location** can help you orient yourself. An estimate never adds distance or draws your trail. The iPhone estimate is rounded to a 50 m grid and expires two minutes after the reading.
 
-If you see **Waiting for GPS**, sync the watch with Garmin Connect. Go outside away from tall buildings and trees, then stay still while the watch acquires satellites. Tap the GPS status to retry. Check the app’s location permission if you see **Allow GPS**. Compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
+If you see **Waiting for GPS**, sync the watch with Garmin Connect. Go outside away from tall buildings and trees, then stay still while the watch acquires satellites. If the status is still **Waiting for GPS** after a few minutes, tap it once to retry with the best supported satellite mode. Check the app’s location permission if you see **Allow GPS**. Compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
 
 ## During a Garmin activity
 

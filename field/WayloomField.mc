@@ -30,7 +30,7 @@ class WorkoutMap extends WatchUi.DataField {
     }
 
     function onShow() as Void { sync.show(); }
-    function onHide() as Void { sync.hide(); }
+    function onHide() as Void { sync.hide(); renderer.discard(); }
 
     function onTimerReset() as Void {
         path = new Footpath();
@@ -80,7 +80,8 @@ class WorkoutMap extends WatchUi.DataField {
         if (w < 200 && !path.fix) { text = "GPS"; }
         badge(dc,text,h > 260 ? h-56 : h-24);
         if (h > 255 && w > 230) {
-            badge(dc,renderer.outside ? "Outside map" : sync.area == null ? "Live trail" : "N",45);
+            var label = !path.fix ? "North up" : renderer.outside ? "Outside map" : "GPS ready";
+            badge(dc,label,45);
         }
     }
 }

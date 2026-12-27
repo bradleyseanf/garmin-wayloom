@@ -1,0 +1,69 @@
+import Toybox.Lang;
+
+// The center stays in local meters. Panning across the screen never edits
+// a recorded position or changes the distance of a live trail.
+class MapWindow {
+    var x as Float = 0.0f;
+    var y as Float = 0.0f;
+    var targetX as Float = 0.0f;
+    var targetY as Float = 0.0f;
+    var manual as Boolean = false;
+    var outside as Boolean = false;
+    private var region as String = "";
+    private var radius as Number = 0;
+
+    function initialize() {}
+
+    function locate(live as Footpath, regionMap as Neighborhood?) as Void {
+        var key = regionMap == null ? "" : regionMap.digest;
+        if (!key.equals(region)) { manual = false; region = key; }
+        targetX = live.x;
+        targetY = live.y;
+        radius = 0;
+        outside = false;
+        if (regionMap != null) {
+            targetX = 0.0f;
+            targetY = 0.0f;
+            radius = regionMap.radius;
+            if (live.base) {
+                targetX = (longitudeDelta(live.longitude,regionMap.lon)*regionMap.factor).toFloat();
+                targetY = ((regionMap.lat-live.latitude)*111195.0d).toFloat();
+                outside = targetX.abs() > radius || targetY.abs() > radius;
+            }
+        }
+        if (!manual) { follow(); }
+    }
+
+    function follow() as Void {
+        x = targetX;
+        y = targetY;
+        manual = false;
+    }
+
+    private function limited(value as Float, target as Float) as Float {
+        // Keep some content within reach, even if you swipe past the edge.
+        var low = target - 3500.0f;
+        var high = target + 3500.0f;
+        if (radius > 0 && !outside) {
+            low = -radius.toFloat();
+            high = radius.toFloat();
+        }
+        return value < low ? low : value > high ? high : value;
+    }
+
+    function move(dx as Number, dy as Number, level as Number) as Void {
+        if (dx == 0 && dy == 0) { return; }
+        var k = mapScale(level);
+        manual = true;
+        x = limited(x-dx/k,targetX);
+        y = limited(y-dy/k,targetY);
+    }
+}
+
+function mapScale(level as Number) as Float {
+    if (level >= 2) { return 2.9f; }
+    if (level == 1) { return 1.52f; }
+    if (level == 0) { return 0.78f; }
+    if (level == -1) { return 0.36f; }
+    return 0.18f;
+}

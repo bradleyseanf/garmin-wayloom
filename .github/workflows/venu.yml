@@ -20,6 +20,8 @@ jobs:
           fetch-depth: 0
       - name: Scan source and history for credentials
         run: scripts/check-secrets.sh
+      - name: Test release checks without credentials
+        run: python3 -B scripts/gate_test.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -33,3 +35,15 @@ jobs:
           path: dist/
           retention-days: 7
           if-no-files-found: error
+
+  publish:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    needs: build
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/release.yml
