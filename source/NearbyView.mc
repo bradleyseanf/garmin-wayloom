@@ -26,8 +26,7 @@ class NearbyView extends Dial {
     private var last as Number = 0;
     private var pin as StartPin;
     private var checkAt as Number = 0;
-    private var allowRetry as Number = 0;
-    private var waitingOutside as Boolean = false;
+    private var prompt as GpsPrompt;
     private var fallbackUsed as Boolean = false;
     private var dragActive as Boolean = false;
     private var dragX as Number = 0;
@@ -42,6 +41,7 @@ class NearbyView extends Dial {
         sync = new AreaSync();
         path = new Footpath();
         pin = new StartPin();
+        prompt = new GpsPrompt();
         map = new NorthMap();
         clock = new Timer.Timer();
         miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
@@ -57,12 +57,11 @@ class NearbyView extends Dial {
         clock.start(method(:tick),1000,true);
         pin = new StartPin();
         map.dragging = false;
-        waitingOutside = false;
+        prompt.start(since);
         // Start with the watch's normal acquisition policy. A cold start can
         // take several minutes. Do not continuously reset the receiver.
         gps = startDefaultPosition(method(:position));
         if (!gps) { gps = startPosition(method(:position)); fallbackUsed = true; }
-        allowRetry = since+20;
         checkAt = since+2;
         readLatest();
     }
@@ -116,7 +115,7 @@ class NearbyView extends Dial {
         if (path.fix && (now < last || now-last > 15)) {
             path.fix = false;
             since = now;
-            waitingOutside = false;
+            prompt.lost(now);
             WatchUi.requestUpdate();
         }
         if (path.fix) { return; }
@@ -125,15 +124,12 @@ class NearbyView extends Dial {
             readLatest();
         }
         if (path.fix) { return; }
+        if (prompt.tick(now)) { WatchUi.requestUpdate(); }
         if (now-since >= 100 && !fallbackUsed && !path.base && pin.until < now) {
             // Retry once with the best supported satellite configuration.
             // A second cold start is never scheduled automatically.
             retry();
             return;
-        }
-        if (now-since >= 25 && !waitingOutside) {
-            waitingOutside = true;
-            WatchUi.requestUpdate();
         }
         if (pin.until != 0 && now > pin.until) {
             pin = new StartPin();
@@ -143,13 +139,11 @@ class NearbyView extends Dial {
 
     private function retry() as Void {
         var now = Time.now().value();
-        if (path.fix || now < allowRetry) { return; }
+        if (!prompt.beginRetry(now,path.fix)) { return; }
         if (gps) { stopPosition(); }
         gps = startPosition(method(:position));
         fallbackUsed = true;
-        allowRetry = now+30;
         since = now;
-        waitingOutside = false;
         readLatest();
         WatchUi.requestUpdate();
     }
@@ -279,8 +273,8 @@ class NearbyView extends Dial {
                 else if (x < 258) { if (zoom < 2) { zoom++; } }
                 else { options(); }
             } else if (y <= 78) {
-                if (!path.fix) { retry(); }
-                map.window.follow();
+                // Starting the receiver must not move a browsed map.
+                retry();
             } else if ((x-195).abs()+(y-195).abs() > 18) {
                 // A precise one-tap alternative on firmware that sends only
                 // long cardinal swipes instead of continuous drag events.
@@ -329,11 +323,6 @@ class NearbyView extends Dial {
             label(dc,195,265,small,"ODbL",SUBTLE);
             label(dc,195,316,small,"Back",ACCENT);
         }
-    }
-
-    private function finding() as String {
-        if (!gps) { return "Allow GPS"; }
-        return waitingOutside ? "Waiting for GPS" : "Finding GPS";
     }
 
     private function closeButton(dc as Dc) as Void {
@@ -386,9 +375,9 @@ class NearbyView extends Dial {
         if (area == null && !path.base) {
             disc(dc,195,73,40,0x213C34);
             locator(dc,195,73,WARN);
-            fit(dc,195,152,342,title,finding(),INK);
+            fit(dc,195,152,342,title,prompt.text(gps,path),prompt.available() ? WARN : INK);
             fit(dc,195,205,340,small,!gps ? "Check location access." :
-                waitingOutside ? "Step outside for GPS." : "Your trail starts with GPS.",SUBTLE);
+                prompt.available() ? "Step outside for GPS." : "Your trail starts with GPS.",SUBTLE);
             fit(dc,195,243,338,small,text.length() == 0 ? "Save streets with Fieldpin." : text,INK);
             if (sync.percent < 0) { button(dc,310,"Get map",ACCENT); }
             else { row(dc,310,"Options"); }
@@ -408,7 +397,7 @@ class NearbyView extends Dial {
         map.dragging = dragActive && moved;
         map.draw(dc,point,area,zoom);
         if (map.pending) { WatchUi.requestUpdate(); }
-        var state = path.fix ? "GPS ready" : path.base && gps ? "GPS lost" : finding();
+        var state = prompt.text(gps,path);
         chip(dc,44,state,path.fix ? ACCENT : WARN);
         if (text.length() == 0) {
             if (point != path) { text = pin.caption; }

@@ -3,6 +3,53 @@ import Toybox.Lang;
 import Toybox.Position;
 
 (:test)
+function retryWithoutMap(logger as Logger) as Boolean {
+    var prompt = new GpsPrompt();
+    var trail = new Footpath();
+    prompt.start(1000);
+    Test.assertEqual("Finding GPS",prompt.text(true,trail));
+    Test.assertEqual("Allow GPS",prompt.text(false,trail));
+    Test.assert(!prompt.tick(1019) && !prompt.beginRetry(1019,false));
+    Test.assert(prompt.tick(1020) && !prompt.tick(1021));
+    Test.assertEqual("Retry GPS",prompt.text(true,trail));
+    Test.assert(prompt.beginRetry(1021,false));
+    Test.assertEqual("Retrying GPS",prompt.text(true,trail));
+    Test.assert(!prompt.beginRetry(1022,false) && !prompt.tick(1050));
+    Test.assert(prompt.tick(1051));
+    Test.assertEqual("Retry GPS",prompt.text(true,trail));
+    Test.assert(!trail.base && !trail.fix && trail.xs.size() == 0);
+    return true;
+}
+
+(:test)
+function retryAfterLostFix(logger as Logger) as Boolean {
+    var prompt = new GpsPrompt();
+    var trail = new Footpath();
+    prompt.start(1000);
+    trail.locate(1.0d,2.0d,true);
+    Test.assertEqual("GPS ready",prompt.text(true,trail));
+    trail.fix = false;
+    prompt.lost(1200);
+    Test.assertEqual("GPS lost",prompt.text(true,trail));
+    Test.assert(!prompt.tick(1204) && prompt.tick(1205));
+    Test.assertEqual("Retry GPS",prompt.text(true,trail));
+    Test.assert(prompt.beginRetry(1205,trail.fix));
+    Test.assertEqual("Retrying GPS",prompt.text(true,trail));
+    trail.fix = true;
+    Test.assertEqual("GPS ready",prompt.text(true,trail));
+    // A brief fix must not shorten the previous retry's cooldown.
+    trail.fix = false;
+    prompt.lost(1222);
+    Test.assert(!prompt.tick(1234) && !prompt.beginRetry(1234,trail.fix));
+    Test.assertEqual("GPS lost",prompt.text(true,trail));
+    Test.assert(prompt.tick(1235));
+    trail.fix = true;
+    Test.assert(!prompt.beginRetry(1235,trail.fix));
+    Test.assertEqual("GPS ready",prompt.text(true,trail));
+    return true;
+}
+
+(:test)
 function watchEstimates(logger as Logger) as Boolean {
     var p = new StartPin();
     Test.assert(!p.reading(Position.QUALITY_LAST_KNOWN,null,1000,0.0d,0.0d));

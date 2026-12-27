@@ -14,7 +14,11 @@ Pair your watch in Garmin Connect, then select and confirm it in [Fieldpin](http
 
 **Map saved** confirms the transfer. The GPS status stays at the top. The watch gives a short vibration at the first good position. **GPS lost** means the position is stale. A hollow ring marked **iPhone estimate**, **Approximate** or **Last location** can help you orient yourself. An estimate never adds distance or draws your trail. The iPhone estimate is rounded to a 50 m grid and expires two minutes after the reading.
 
-If you see **Waiting for GPS**, sync the watch with Garmin Connect. Go outside away from tall buildings and trees, then stay still while the watch acquires satellites. If the status is still **Waiting for GPS** after a few minutes, tap it once to retry with the best supported satellite mode. Check the app’s location permission if you see **Allow GPS**. Compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
+While **Finding GPS** is on screen, go outside away from tall buildings and trees and stay still. The first fix can take several minutes. If you see **Allow GPS**, check the app’s location permission.
+
+**Retry GPS** appears after 20 seconds without a first fix, or shortly after **GPS lost**. Tap it at the top of the map or on the opening screen if you have no saved streets. **Retrying GPS** confirms the watch has restarted its search. Give it at least 30 seconds before trying again. Your map stays where you left it. Tap the crosshair to follow your position.
+
+If the watch still cannot find a position, sync it with Garmin Connect and compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
 
 ## During a Garmin activity
 

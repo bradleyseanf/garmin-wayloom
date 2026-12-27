@@ -39,6 +39,49 @@ function freshFix(quality as Position.Quality, stamp as Number?, now as Number) 
         (stamp == null || (stamp >= now-15 && stamp <= now+10));
 }
 
+// Both the empty screen and the map offer a retry on the same clock.
+// The timer requests a single redraw when the action becomes available.
+class GpsPrompt {
+    private var retryAt as Number = 0;
+    private var retrying as Boolean = false;
+
+    function initialize() {}
+
+    function start(now as Number) as Void {
+        retryAt = now+20;
+        retrying = false;
+    }
+
+    function lost(now as Number) as Void {
+        // Show the loss even on a long walk. Keep any longer cooldown.
+        if (retryAt < now+5) { retryAt = now+5; }
+        retrying = false;
+    }
+
+    function tick(now as Number) as Boolean {
+        if (retryAt == 0 || now < retryAt) { return false; }
+        retryAt = 0;
+        return true;
+    }
+
+    function available() as Boolean { return retryAt == 0; }
+
+    function beginRetry(now as Number, fixed as Boolean) as Boolean {
+        if (fixed || !available()) { return false; }
+        retryAt = now+30;
+        retrying = true;
+        return true;
+    }
+
+    function text(enabled as Boolean, trail as Footpath) as String {
+        if (trail.fix) { return "GPS ready"; }
+        if (available()) { return "Retry GPS"; }
+        if (!enabled) { return "Allow GPS"; }
+        if (retrying) { return "Retrying GPS"; }
+        return trail.base ? "GPS lost" : "Finding GPS";
+    }
+}
+
 // An estimated position can center the map before a full 3D fix. It has
 // its own lifetime and never mutates the trail, distance or route guidance.
 class StartPin {
