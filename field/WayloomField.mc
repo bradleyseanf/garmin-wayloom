@@ -1,0 +1,86 @@
+import Toybox.Application;
+import Toybox.Activity;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Position;
+import Toybox.System;
+import Toybox.WatchUi;
+
+class WayloomFieldApp extends Application.AppBase {
+    function initialize() { AppBase.initialize(); }
+    function getInitialView() as [Views] or [Views,InputDelegates] {
+        return [new WorkoutMap()];
+    }
+}
+
+class WorkoutMap extends WatchUi.DataField {
+    private var sync as AreaSync;
+    private var path as Footpath;
+    private var renderer as NorthMap;
+    private var meters as Float = 0.0f;
+    private var miles as Boolean;
+    private var paused as Boolean = false;
+
+    function initialize() {
+        DataField.initialize();
+        sync = new AreaSync();
+        path = new Footpath();
+        renderer = new NorthMap();
+        miles = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
+    }
+
+    function onShow() as Void { sync.show(); }
+    function onHide() as Void { sync.hide(); }
+
+    function onTimerReset() as Void {
+        path = new Footpath();
+        meters = 0.0f;
+        paused = false;
+    }
+
+    // Garmin owns the recording and its location permission. Never start
+    // another GPS service or a duplicate activity from a data field.
+    function compute(info as Activity.Info) as Void {
+        sync.tick();
+        var point = info.currentLocation;
+        var quality = info.currentLocationAccuracy;
+        var distance = info.elapsedDistance;
+        if (distance != null) { meters = distance; }
+        paused = info.timerState == Activity.TIMER_STATE_PAUSED;
+        if (point != null && (quality == Position.QUALITY_GOOD || quality == Position.QUALITY_USABLE)) {
+            var pair = point.toDegrees();
+            path.locate(pair[0], pair[1], info.timerState == Activity.TIMER_STATE_ON);
+        } else { path.fix = false; }
+    }
+
+    private function badge(dc as Dc, text as String, y as Number) as Void {
+        var font = Graphics.FONT_XTINY;
+        var wide = dc.getTextWidthInPixels(text,font)+22;
+        var high = dc.getFontHeight(font)+4;
+        var x = dc.getWidth()/2;
+        dc.setColor(0x061211,Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x-wide/2,y-high/2,wide,high,high/2);
+        dc.setColor(0xF5FAF4,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x,y,font,text,Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var h = dc.getHeight();
+        var w = dc.getWidth();
+        if (w < 122 || h < 85) {
+            dc.setColor(0xFFFFFF,0x0B1F1C);
+            dc.clear();
+            badge(dc,path.fix ? measure(meters,miles) : "GPS",h/2);
+            return;
+        }
+        renderer.draw(dc,path,sync.area,0);
+        var text = !path.fix ? "Finding GPS" : paused ? "Paused" : measure(meters,miles);
+        if (sync.note.length() > 0) { text = sync.note; }
+        if (sync.percent >= 0) { text = "Map "+sync.percent.toString()+"%"; }
+        if (w < 200 && !path.fix) { text = "GPS"; }
+        badge(dc,text,h > 260 ? h-56 : h-24);
+        if (h > 255 && w > 230) {
+            badge(dc,renderer.outside ? "Outside map" : sync.area == null ? "Live trail" : "N",45);
+        }
+    }
+}

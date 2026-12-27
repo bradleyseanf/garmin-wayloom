@@ -1,0 +1,37 @@
+name: Publish watch release
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Numeric ID of the signed draft
+        required: true
+        type: string
+      checksum:
+        description: SHA-256 of the local SHA256SUMS file
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: publish-watch
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check builds and signed downloads before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          CHECKSUM: ${{ inputs.checksum }}
+        run: python3 scripts/release.py publish

@@ -2,7 +2,7 @@
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
   <iq:application id="f6acd6aa710940ed95d3a8f639cad777" type="watch-app" name="@Strings.AppName"
                   entry="WayloomApp" launcherIcon="@Drawables.LauncherIcon"
-                  minApiLevel="6.0.0" version="1.0.0">
+                  minApiLevel="6.0.0" version="1.1.0">
     <iq:products>
       <iq:product id="venu441mm"/>
       <iq:product id="venu445mm"/>

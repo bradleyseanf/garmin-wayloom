@@ -66,20 +66,6 @@ class Guide {
         nextTurn();
     }
 
-    function simulate(meters as Float) as Void {
-        var path = trail.track;
-        var i = 1;
-        while (i+1 < trail.distance.size() && trail.distance[i] < meters) { i++; }
-        along = meters > trail.total ? trail.total : meters;
-        done = along >= trail.total;
-        var t = (along-trail.distance[i-1])/(trail.distance[i]-trail.distance[i-1]);
-        x = path.x[i-1]+t*(path.x[i]-path.x[i-1]);
-        y = path.y[i-1]+t*(path.y[i]-path.y[i-1]);
-        segment = i-1;
-        off = false;
-        nextTurn();
-    }
-
     private function nextTurn() as Void {
         cue = -1;
         until = trail.total-along;

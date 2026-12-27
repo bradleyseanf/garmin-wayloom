@@ -7,12 +7,7 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-enum Page { OVERVIEW, OPTIONS, MAP_INFO, TRANSFER, TRACK, DEMO, REMOVE, NOTICE, FINISH }
-
-function freshFix(quality as Position.Quality, stamp as Number?, now as Number) as Boolean {
-    return (quality == Position.QUALITY_GOOD || quality == Position.QUALITY_USABLE) &&
-        (stamp == null || (stamp >= now-15 && stamp <= now+10));
-}
+enum Page { OVERVIEW, OPTIONS, MAP_INFO, TRANSFER, TRACK, REMOVE, NOTICE, FINISH }
 
 class WayloomView extends PhoneView {
     private var course as Course;
@@ -39,7 +34,13 @@ class WayloomView extends PhoneView {
         var selected = Storage.getValue("current");
         if (selected instanceof Number && selected >= 1 && selected <= SLOT_COUNT) { slot = selected; }
         var loaded = parseCourse(stored(slot));
-        if (loaded == null && slot != 0) { slot = 0; loaded = parseCourse(exampleBytes()); }
+        if (loaded == null) {
+            slot = 0;
+            for (var i = 1; i <= SLOT_COUNT; i++) {
+                loaded = parseCourse(stored(i));
+                if (loaded != null) { slot = i; break; }
+            }
+        }
         course = loaded != null ? loaded : new Course();
         guide = new Guide(course);
     }
@@ -61,17 +62,15 @@ class WayloomView extends PhoneView {
     private function startGPS() as Void {
         fixTime = 0;
         page = TRACK;
-        try {
-            Position.enableLocationEvents(Position.LOCATION_CONTINUOUS,method(:position));
-            gps = true;
-        } catch (e) { alert("GPS unavailable","Check permissions"); }
+        gps = startPosition(method(:position));
+        if (!gps) { alert("GPS unavailable","Check permissions"); }
         WatchUi.requestUpdate();
     }
 
     private function stopGPS() as Void {
         if (gps) {
             gps = false;
-            Position.enableLocationEvents(Position.LOCATION_DISABLE,null);
+            stopPosition();
         }
         fixTime = 0;
     }
@@ -101,12 +100,7 @@ class WayloomView extends PhoneView {
 
     function tick() as Void {
         expire(16);
-        if (page == DEMO) {
-            if (!guide.done) {
-                guide.simulate(guide.along+3.0f);
-                WatchUi.requestUpdate();
-            }
-        } else if (page == TRACK && fixTime != 0 && Time.now().value()-fixTime > 15) {
+        if (page == TRACK && fixTime != 0 && Time.now().value()-fixTime > 15) {
             fixTime = 0;
             WatchUi.requestUpdate();
         }
@@ -141,7 +135,7 @@ class WayloomView extends PhoneView {
             var candidate = parseCourse(data);
             if (candidate != null) { loadSlot(next,candidate); return; }
         }
-        page = OPTIONS;
+        if (slot > 0) { page = OPTIONS; }
         WatchUi.requestUpdate();
     }
 
@@ -157,7 +151,7 @@ class WayloomView extends PhoneView {
     }
 
     function failed() as Void {
-        if (page == TRANSFER) { alert("No route received","Open Routes in Fieldpin"); }
+        if (page == TRANSFER) { alert("No route received","Open Maps in Fieldpin"); }
     }
 
     function received(packet as Reply) as Void {
@@ -188,48 +182,50 @@ class WayloomView extends PhoneView {
         WatchUi.requestUpdate();
     }
 
-    private function openGuide(simulated as Boolean) as Void {
-        if (course.track.x.size() < 2) { alert("No route","Receive from Fieldpin"); return; }
+    private function openGuide() as Void {
+        if (slot == 0 || course.track.x.size() < 2) { beginTransfer(); return; }
         guide = new Guide(course);
         zoom = 0;
         lastCue = -1;
-        if (simulated) { page = DEMO; guide.simulate(0.0f); }
-        else { startGPS(); }
-        WatchUi.requestUpdate();
+        startGPS();
     }
 
-    private function skipCue() as Void {
-        if (guide.done) { guide.simulate(0.0f); }
-        else if (guide.cue < 0) { guide.simulate(course.total); }
-        else {
-            var point = course.distance[course.turns[guide.cue]];
-            if (point-guide.along > 50) { guide.simulate(point-40); }
-            else { guide.simulate(point+4); }
-        }
-        WatchUi.requestUpdate();
+    private function removeCurrent() as Void {
+        if (slot == 0) { return; }
+        try {
+            Storage.deleteValue(slot);
+            for (var i = 1; i <= SLOT_COUNT; i++) {
+                var other = parseCourse(stored(i));
+                if (other != null) { loadSlot(i,other); return; }
+            }
+            loadSlot(0,new Course());
+        } catch(e) { alert("Could not remove","Try again"); }
     }
 
     function primary() as Void {
-        if (page == OVERVIEW) { openGuide(false); }
+        if (page == OVERVIEW) { openGuide(); }
         else if (page == TRACK) { zoom = (zoom+1)%ZOOMS.size(); }
-        else if (page == DEMO) { skipCue(); }
         else if (page == OPTIONS) { beginTransfer(); }
         else { back(); }
         WatchUi.requestUpdate();
     }
 
     function swipe(d as SwipeDirection) as Void {
+        if (d == WatchUi.SWIPE_RIGHT) { back(); return; }
         if (page == OVERVIEW) {
-            if (d == WatchUi.SWIPE_LEFT || d == WatchUi.SWIPE_RIGHT) {
-                browse(d == WatchUi.SWIPE_LEFT ? 1 : -1);
+            if (d == WatchUi.SWIPE_LEFT && slot > 0) {
+                browse(1);
             } else { page = OPTIONS; }
-        } else if (page == TRACK || page == DEMO) { zoom = (zoom+1)%ZOOMS.size(); }
+        } else if (page == TRACK) { zoom = (zoom+1)%ZOOMS.size(); }
         else { back(); }
         WatchUi.requestUpdate();
     }
 
     function back() as Boolean {
-        if (page == OVERVIEW) { return false; }
+        if (page == OVERVIEW) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return true;
+        }
         if (page == TRACK) { stopGPS(); }
         if (page == TRANSFER) { waiting = 0; session = 0; transfer = null; }
         page = (page == MAP_INFO || page == REMOVE) ? OPTIONS : OVERVIEW;
@@ -239,31 +235,34 @@ class WayloomView extends PhoneView {
 
     function tap(x as Number, y as Number) as Void {
         if (page == OVERVIEW) {
-            if (y > 276 && x >= 72 && x <= 218) { openGuide(false); }
+            if (slot == 0) {
+                if (y >= 213 && y < 299) { beginTransfer(); }
+                else if (y >= 299) { back(); }
+            } else if (y > 276 && x >= 63 && x <= 221) { openGuide(); }
             else if (y < 96) { browse(1); }
             else { page = OPTIONS; }
         } else if (page == OPTIONS) {
             if (y >= 75 && y <= 142) { beginTransfer(); }
-            else if (y >= 148 && y <= 210) { openGuide(true); }
-            else if (y >= 215 && y <= 276) { page = MAP_INFO; }
-            else if (y >= 282 && slot > 0) { page = REMOVE; }
+            else if (y >= 148 && y <= 210) { page = MAP_INFO; }
+            else if (y >= 215 && y <= 276 && slot > 0) { page = REMOVE; }
             else { back(); }
         } else if (page == REMOVE) {
-            if (y >= 265 && x > 80 && x < 310 && slot > 0) {
-                var example = parseCourse(exampleBytes());
-                if (example != null) { Storage.deleteValue(slot); loadSlot(0,example); }
-            } else { back(); }
-        } else if (page == TRACK || page == DEMO) {
-            if (page == DEMO && y < 100) { skipCue(); }
-            else { zoom = (zoom+1)%ZOOMS.size(); }
+            if (y >= 265 && x > 80 && x < 310 && slot > 0) { removeCurrent(); }
+            else { back(); }
+        } else if (page == TRACK) {
+            zoom = (zoom+1)%ZOOMS.size();
         } else { back(); }
         WatchUi.requestUpdate();
     }
 
     private function overview(dc as Dc) as Void {
         if (course.track.x.size() < 2) {
-            label(dc,195,147,title,"Wayloom",INK);
-            button(dc,245,"Routes",ACCENT);
+            label(dc,195,88,body,"Planned routes",INK);
+            label(dc,195,152,small,"Send a route from",SUBTLE);
+            label(dc,195,183,small,"Maps in Fieldpin",SUBTLE);
+            capsule(dc,195,254,248,67,ACCENT);
+            label(dc,195,254,body,"Receive route",BLACK);
+            label(dc,195,326,small,"Back",INK);
             return;
         }
         canvas.render(dc,course,null,-1);
@@ -286,15 +285,14 @@ class WayloomView extends PhoneView {
     private function options(dc as Dc) as Void {
         fit(dc,195,47,220,small,course.title,ACCENT);
         choice(dc,108,"Receive route");
-        choice(dc,178,"Preview turns");
-        choice(dc,245,"Map info");
-        if (slot > 0) { label(dc,195,314,small,"Remove",WARN); }
-        else { label(dc,195,314,small,"Example route",SUBTLE); }
+        choice(dc,178,"Map info");
+        if (slot > 0) { choice(dc,245,"Remove route"); }
+        label(dc,195,314,small,"Back",ACCENT);
     }
 
     private function info(dc as Dc) as Void {
         label(dc,195,53,small,"Map info",ACCENT);
-        label(dc,195,108,small,"Swipe to switch routes.",INK);
+        label(dc,195,108,small,"Swipe left for next route.",INK);
         label(dc,195,143,small,"Tap to zoom on the go.",INK);
         label(dc,195,187,small,"Turns follow the track.",SUBTLE);
         label(dc,195,218,small,"No rerouting.",SUBTLE);
@@ -338,10 +336,9 @@ class WayloomView extends PhoneView {
             fit(dc,222,59,126,body,measure(guide.until,miles),INK);
         }
 
-        var bottom = page == DEMO ? "Preview" :
-            (searching ? "Go outdoors" : (guide.off ? "Rejoin route" : measure(course.total-guide.along,miles)+" left"));
+        var bottom = searching ? "Go outdoors" : (guide.off ? "Rejoin route" : measure(course.total-guide.along,miles)+" left");
         capsule(dc,195,323,227,57,BLACK);
-        fit(dc,195,323,206,small,bottom,page == DEMO ? ACCENT : INK);
+        fit(dc,195,323,206,small,bottom,INK);
     }
 
     function onUpdate(dc as Dc) as Void {
@@ -349,7 +346,7 @@ class WayloomView extends PhoneView {
         if (page == OVERVIEW) { overview(dc); }
         else if (page == OPTIONS) { options(dc); }
         else if (page == MAP_INFO) { info(dc); }
-        else if (page == TRACK || page == DEMO) { navigation(dc); }
+        else if (page == TRACK) { navigation(dc); }
         else if (page == TRANSFER) {
             var job = transfer;
             var done = (job != null && job.pieces > 0) ? (100*job.received)/job.pieces : 0;

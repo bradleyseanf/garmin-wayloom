@@ -5,8 +5,8 @@ import Toybox.WatchUi;
 class WayloomApp extends Application.AppBase {
     function initialize() { AppBase.initialize(); }
     function getInitialView() as [Views] or [Views,InputDelegates] {
-        var view = new WayloomView();
-        return [view,new WayloomInput(view)];
+        var view = new NearbyView();
+        return [view,new NearbyInput(view)];
     }
 }
 
@@ -24,6 +24,7 @@ class WayloomInput extends WatchUi.BehaviorDelegate {
     }
 
     function onKey(evt as KeyEvent) as Boolean {
+        if (evt.getKey() == WatchUi.KEY_ESC) { return view.back(); }
         if (evt.getKey() != WatchUi.KEY_ENTER) { return false; }
         view.primary();
         return true;

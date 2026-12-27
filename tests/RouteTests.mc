@@ -3,7 +3,7 @@ import Toybox.Lang;
 import Toybox.Test;
 
 (:test)
-function builtInCourse(logger as Logger) as Boolean {
+function fixtureCourse(logger as Logger) as Boolean {
     var bytes = exampleBytes();
     if (bytes == null) { return false; }
     Test.assertEqual("dLZ3j6qhOJtDZrEVt7uc6AcR5k7JIDaYDC0wp5RybbU=",checksum(bytes));
@@ -69,5 +69,17 @@ function gpsQuality(logger as Logger) as Boolean {
     Test.assert(!freshFix(Position.QUALITY_GOOD,1011,1000));
     Test.assert(freshFix(Position.QUALITY_USABLE,985,1000));
     Test.assert(freshFix(Position.QUALITY_GOOD,1000,1000));
+    return true;
+}
+
+(:test)
+function mapExitTouch(logger as Logger) as Boolean {
+    Test.assert(hitsMapExit(68,108));
+    Test.assert(hitsMapExit(28,130));
+    Test.assert(hitsMapExit(103,75));
+    Test.assert(!hitsMapExit(195,195));
+    Test.assert(!hitsMapExit(195,319));
+    Test.assert(!hitsMapExit(154,82));
+    Test.assert(stored(0) == null);
     return true;
 }

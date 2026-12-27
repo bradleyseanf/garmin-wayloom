@@ -7,12 +7,25 @@ export GARMIN_KEY="/path/outside/the/repository/developer_key.der"
 scripts/build.sh release
 connectiq
 scripts/build.sh test
-scripts/build.sh run 41
+scripts/build.sh run 41 app
+scripts/build.sh run 45 field
 ```
 
-Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45` for the larger watch. The release command writes both watch binaries to `bin/`. Use `scripts/build.sh package` to prepare an IQ file for store submission.
+Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45 app` for the larger watch. The default test, release and package actions include the standalone app and the Run data field. The release command writes four watch binaries to `bin/`. Use `scripts/build.sh package` to prepare `Wayloom.iq` and `WayloomWorkout.iq` for separate store submissions.
 
 GitHub Actions compiles both app sizes and the unit tests with minimal compile profiles built from the public specifications. Development artifacts use a new disposable signing key per run. Simulator tests run locally against Garmin's full profiles. Published release binaries use those official profiles and a private, offline signing key.
+
+## Publish a signed build
+
+The owner first pushes the same commit to dev and main and waits for both builds to pass. Use the official SDK profiles and leave Connect IQ Simulator open with no other app running. Check the version in the manifest and prepare a short public Markdown release note.
+
+```sh
+python3 scripts/release.py stage /path/to/notes.md
+```
+
+This runs both sizes in the simulator, builds the watch and store files, then uploads only the signed PRG files and SHA256SUMS to a draft. The owner-only release workflow on main checks the branch builds, tag, author, exact asset list, downloaded bytes and checksum supplied by the Mac. Only then does it publish. Store packages and the private signing key stay on the Mac.
+
+For an interrupted publish, inspect the draft before retrying the same release ID and original checksum from Actions. The key is required for updates to the same app. Keep an encrypted offline backup.
 
 ## Artwork
 

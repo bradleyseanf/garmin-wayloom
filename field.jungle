@@ -1,0 +1,5 @@
+project.manifest = field.xml
+base.sourcePath = field;shared;field-tests
+base.resourcePath = field-resources
+venu441mm.resourcePath = $(base.resourcePath);field-assets/390
+venu445mm.resourcePath = $(base.resourcePath);field-assets/454

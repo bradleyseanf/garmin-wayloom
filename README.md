@@ -1,23 +1,19 @@
-![Wayloom showing the Reservoir loop on a Garmin Venu 4](docs/images/banner.png)
+![Wayloom on a Venu 4 following a simulated walk by the Central Park reservoir](docs/images/banner.png)
 
-Follow a GPX route from your wrist. Wayloom shows the next bend, the distance left and nearby paths when your route includes a map. Leave the phone behind once the route is saved.
+See your position, nearby streets and the path you’ve walked. Wayloom draws a live trail using your Venu 4’s GPS. You can start without a phone or route file.
 
 **[Download 41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-41mm.prg)** &nbsp; **[Download 45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-45mm.prg)**
 
 ## Install
 
-Rename the file for your case size to `WAYLOOM.PRG`. Copy it to `GARMIN/APPS` over USB and disconnect. On a Mac, use [OpenMTP](https://openmtp.ganeshrvel.com/) if Finder doesn't show the watch.
+Rename your download to `WAYLOOM.PRG`. Copy it to `GARMIN/APPS` over USB and disconnect the watch. On a Mac, use [OpenMTP](https://openmtp.ganeshrvel.com/) if Finder doesn’t show the watch.
 
-## Try the map
+## Save streets before you go
 
-Open Wayloom, tap the menu and choose **Preview turns**. Tap the top cue to skip ahead. For a real route, choose **Start** outdoors and wait for GPS.
+Open **Maps** in [Fieldpin for iPhone](https://github.com/bradleyseanf/fieldpin-ios). Tap **Use my area**, then open Wayloom nearby. After the map saves, leave your phone behind. Tap the map to zoom. Use the **×** to exit.
 
-## Bring your own route
+Want a map inside a Garmin run or walk? [Wayloom Workout](docs/MAPS.md#during-a-garmin-activity) is an optional data field. The regular app works on its own.
 
-Import a GPX in [Fieldpin for iPhone](https://github.com/bradleyseanf/fieldpin-ios). Add a local map file if you have one. Choose **Send to watch** and tap **Receive route** in Wayloom. Swipe to switch routes. Tap the map while navigating to zoom.
+Map data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-Cues follow bends in the track. Wayloom doesn't reroute or record a workout. [Read the map guide](docs/MAPS.md) before heading out.
-
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [ODbL](licenses/ODbL-1.0.txt).
-
-[Build from source](docs/DEVELOPMENT.md) &nbsp; [MIT](LICENSE)
+[Using maps and GPS](docs/MAPS.md) &nbsp; [Build from source](docs/DEVELOPMENT.md) &nbsp; [MIT](LICENSE)

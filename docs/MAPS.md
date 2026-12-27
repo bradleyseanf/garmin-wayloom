@@ -1,21 +1,39 @@
-# Reading a route
+# Wayloom
 
-<img alt="Blue marker following the lime route" src="images/navigation.png" width="210"> &nbsp; <img alt="Orange line showing the nearest point on the track" src="images/rejoin.png" width="210">
+Open Wayloom to start a live trail. North is up. Your GPS position is blue, your path is lime and the dot at the other end is where you started. Tap the map to change scale. The top-left **×**, the Back button and a swipe right all exit the main map.
 
-The display stays north up. The white dot marks the start. Orange marks a separate finish. A blue dot shows your GPS fix. The small pointer follows the course in its planned direction.
+## Save nearby streets
 
-The upper arrow points to the next inferred turn. The distance beside it is measured **along the route**. A short vibration warns of a bend within 60 meters. Long curves, crossings and parallel paths can produce missed or ambiguous cues. The app has no street names, routing engine, activity recording or background tracking.
+Pair your watch in Garmin Connect, then select and confirm it in [Fieldpin](https://github.com/bradleyseanf/fieldpin-ios). Tap **Maps** and **Use my area**. Allow a location reading. Open Wayloom near the phone and keep Fieldpin open until the watch reports **Map saved**.
 
-More than 40 meters from the course, the marker turns orange. The line shows the nearest point on the track. It can cross water, fences or dangerous terrain. Return by a safe path. Normal guidance resumes within 25 meters. When a usable fix drops out, the watch goes back to **Finding GPS** after 15 seconds. Keep a backup map and follow posted directions.
+**Get map** on the watch can bring an open Fieldpin to Maps. You choose when to download. To replace the area later, choose **Update my area** in Fieldpin. Removing the phone’s copy leaves any saved watch copy available. A new map replaces the previous area on the receiving app.
 
-## Offline routes
+## Waiting for GPS
 
-Wayloom stores three personal routes and one permanent example. Select a route and use the menu to remove it. The watch checks the complete transfer before saving it. Keep Fieldpin open until the route appears. A disconnected phone is fine once the route is on the watch. GPS starts only when you select Start and stops on exit. The app doesn't transmit or log your live position.
+A saved map appears even indoors. A marked **iPhone estimate**, **Approximate** or **Last location** can help you orient yourself. An estimate never adds distance or draws your trail. The iPhone estimate is rounded to a 50 m grid and expires two minutes after the reading.
 
-The [Fieldpin route guide](https://github.com/bradleyseanf/fieldpin-ios/blob/dev/docs/ROUTES.md) covers GPX, local map files and limits. Without a map file, a GPX still gives you the course and inferred turn cues. Map features are simplified for the round screen. The chosen map may omit paths, crossings, buildings or hazards.
+If you see **Waiting for GPS**, sync the watch with Garmin Connect. Go outside away from tall buildings and trees, then stay still while the watch acquires satellites. Tap the GPS status to retry. Check the app’s location permission if you see **Allow GPS**. Compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
 
-## Included data
+## During a Garmin activity
 
-The Reservoir loop in Central Park, New York is an example for exploring the interface. Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), extracted on 27 December 2026. The sample and its derived database are available under the [Open Database License 1.0](../licenses/ODbL-1.0.txt), separately from the MIT software.
+[Wayloom Workout for 41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-41mm.prg) &nbsp; [Wayloom Workout for 45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-45mm.prg)
 
-[Watch data](../resources/course.json) contains the whole example as a base64 encoded binary. The [reader](../source/Course.mc) specifies the little-endian format. The same route, source GPX and all selected map features are available as [readable files in Fieldpin](https://github.com/bradleyseanf/fieldpin-ios/blob/dev/docs/ROUTES.md). Screenshots use synthetic GPS playback.
+This optional data field lets Garmin’s Run or Walk activity keep recording while you look at the map. It has separate storage and a separate install. Use the regular Wayloom app for a quick look without recording.
+
+1. Rename the field to `WAYRUN.PRG`. Copy it to `GARMIN/APPS` and disconnect.
+2. Choose the activity, open settings and select **Data Screens**. Add a screen with one field. Choose **Connect IQ** and **Wayloom Workout**.
+3. Display that screen once with Fieldpin open nearby. Let it save its own copy of the map. Start your Garmin activity as usual.
+
+Garmin controls recording and any subsequent sync to Strava. The field does not create a second activity. See [Venu 4 data screens](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-638CD68D-11B0-4D9C-B8B7-E28D15EC4566.html).
+
+## Planned routes
+
+For a course with turn cues, open **Map options** and **Planned routes** in Fieldpin. [Send a course](https://github.com/bradleyseanf/fieldpin-ios/blob/dev/docs/ROUTES.md) to one of three slots. On the watch use the map menu and **Planned routes**. Swipe to switch courses. Remove one from its menu.
+
+The route line follows the file. Turn cues are inferred from bends. An off-course line points to the nearest part of the course and can cross fences or water. There is no street routing, automatic rerouting or guarantee of path access. Use a backup and check conditions.
+
+## Map data and privacy
+
+Your phone requests a small group of public map tiles directly from [OpenFreeMap](https://openfreemap.org/). It sees the rough area, app name and IP address. No live GPS trail or route goes to the tile provider. Street detail varies and is simplified for the watch. The standalone trail stays in memory and ends when you exit.
+
+OpenFreeMap © [OpenMapTiles](https://openmaptiles.org/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Map data is available under the [ODbL](../licenses/ODbL-1.0.txt). The screenshots use a synthetic walk in Central Park. The [route fixture](../test-resources/course.json) and [source geometry](https://github.com/bradleyseanf/fieldpin-ios/tree/dev/docs/example) are reserved for tests.

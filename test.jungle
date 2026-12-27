@@ -1,0 +1,5 @@
+project.manifest = manifest.xml
+base.sourcePath = source;shared;tests;field-tests
+base.resourcePath = resources;test-resources
+venu441mm.resourcePath = $(base.resourcePath);assets/390
+venu445mm.resourcePath = $(base.resourcePath);assets/454

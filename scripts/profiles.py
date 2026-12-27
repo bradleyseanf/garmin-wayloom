@@ -26,7 +26,7 @@ for size, width, icon, product in [(41, 390, 54, "006-B4644-00"), (45, 454, 65, 
         "enhancedGraphicSupport": True,
         "alphaBlendingSupport": True,
         "codePageSize": 4096,
-        "appTypes": [{"type": "watchApp", "memoryLimit": 786432}, {"type": "glance", "memoryLimit": 65536}],
+        "appTypes": [{"type": "watchApp", "memoryLimit": 786432}, {"type": "glance", "memoryLimit": 65536}, {"type": "datafield", "memoryLimit": 262144}],
         "worldWidePartNumber": product,
         "partNumbers": [{
             "number": product, "connectIQVersion": "6.0.3",
