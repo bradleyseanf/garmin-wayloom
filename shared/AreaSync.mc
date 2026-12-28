@@ -26,6 +26,11 @@ class AreaSync {
     private var replace as Boolean = false;
     private var connected as Boolean = false;
     private var retryAt as Number = 0;
+    // Fieldpin advertises opt-in only in a correlated area reply. Poll a
+    // cached digest at most every two minutes while this map is visible, so
+    // a missed areaReady message does not require reopening the iPhone app.
+    private var automatic as Boolean = false;
+    private var nextDigestCheck as Number = 0;
     // Multiple notifications during one pull need only one digest check.
     // Leave it armed across reset(), including the final storage acknowledgement.
     private var recheck as Boolean = false;
@@ -36,13 +41,14 @@ class AreaSync {
     }
 
     function phoneOnline() as Boolean { return System.getDeviceSettings().phoneConnected; }
+    function clock() as Number { return Time.now().value(); }
 
     function show() as Void {
         visible = true;
         connected = phoneOnline();
-        retryAt = area == null ? Time.now().value()+20 : 0;
+        retryAt = area == null ? clock()+20 : 0;
         Communications.registerForPhoneAppMessages(method(:receive));
-        if (Time.now().value()-lastOpen >= 30) { start(); }
+        if (clock()-lastOpen >= 30) { start(); }
     }
 
     function hide() as Void {
@@ -57,9 +63,10 @@ class AreaSync {
     function start() as Void {
         if (!visible || pending != 0 || job != null) { return; }
         tries = 0;
-        lastOpen = Time.now().value();
+        lastOpen = clock();
         if (phoneOnline()) {
             recheck = false;
+            if (automatic) { nextDigestCheck = lastOpen+120; }
             request();
         }
     }
@@ -114,7 +121,7 @@ class AreaSync {
     private function send(fields as Fields) as Void {
         seq = seq%1073741822+1;
         pending = seq;
-        sent = Time.now().value();
+        sent = clock();
         fields["id"] = seq;
         fields["v"] = 1;
         fields["t"] = sent;
@@ -129,7 +136,7 @@ class AreaSync {
 
     function tick() as Void {
         if (!visible) { return; }
-        var now = Time.now().value();
+        var now = clock();
         var online = phoneOnline();
         if (online && !connected) { recheck = true; }
         connected = online;
@@ -139,7 +146,8 @@ class AreaSync {
         }
         if (pending != 0 && (now < sent || now-sent >= 14)) { failed(pending); }
         if (nextTry != 0 && now >= nextTry) { nextTry = 0; request(); }
-        if (online && recheck && job == null && pending == 0) { start(); }
+        if (online && job == null && pending == 0 &&
+            (recheck || (automatic && (now >= nextDigestCheck || now < nextDigestCheck-120)))) { start(); }
         if (clearAt != 0 && now >= clearAt) {
             clearAt = 0;
             note = "";
@@ -149,7 +157,7 @@ class AreaSync {
 
     private function tell(text as String) as Void {
         note = text;
-        clearAt = Time.now().value()+4;
+        clearAt = clock()+4;
         WatchUi.requestUpdate();
     }
 
@@ -158,7 +166,7 @@ class AreaSync {
         pending = 0;
         if (job != null && tries < 2 && phoneOnline()) {
             tries++;
-            nextTry = Time.now().value()+1;
+            nextTry = clock()+1;
             return;
         }
         if (job != null) { tell("Sync paused"); }
@@ -173,7 +181,7 @@ class AreaSync {
 
     function handleReply(b as Reply) as Void {
         if (!visible) { return; }
-        var now = Time.now().value();
+        var now = clock();
         if ("areaReady".equals(b["op"])) {
             var stamp = integer(b["t"]);
             if (integer(b["v"]) == 1 && stamp != null && stamp >= now-20 && stamp <= now+8) {
@@ -192,6 +200,16 @@ class AreaSync {
         tries = 0;
         var transfer = job;
         if (transfer == null) {
+            // Only a correlated, non-idle initial area response is allowed
+            // to start polling. Legacy phones omit the field and keep the
+            // existing launch / hint / reconnect behavior.
+            if ("current".equals(b["op"]) || "offer".equals(b["op"])) {
+                automatic = integer(b["auto"]) == 1;
+                nextDigestCheck = automatic ? now+120 : 0;
+            } else if ("idle".equals(b["op"])) {
+                automatic = false;
+                nextDigestCheck = 0;
+            }
             if ("idle".equals(b["op"]) || "current".equals(b["op"]) || "stored".equals(b["op"])) {
                 if ("current".equals(b["op"]) && area != null) {
                     estimate = mapHint(b["pin"],now);
