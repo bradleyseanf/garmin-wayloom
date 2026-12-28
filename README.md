@@ -1,21 +1,26 @@
 ![Wayloom on a Venu 4 following a simulated walk by the Central Park reservoir](docs/images/banner.png)
 
-See your position, nearby streets and the path you’ve walked. Wayloom starts with your watch GPS. No phone or route file needed.
+Follow your path on a Garmin watch. Wayloom uses watch GPS to show where you started and the trail you’ve walked. The trail works without a phone and clears when you exit.
 
-**[Find your watch](https://bradleyseanf.github.io/fieldpin-ios/watches/)** &nbsp; [All supported models](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-Watches.zip)
+## Choose your watch app
 
-## Install
+- [Wayloom on Connect IQ](https://apps.garmin.com/apps/608603db-51bb-4feb-8157-151a5f462a45) opens a map you can pan and zoom.
+- [Wayloom Workout on Connect IQ](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) adds a map to a Garmin run or walk. The field works independently of the app.
 
-Unzip the download. Find your exact watch and case size in **Start here.txt**. Open its folder and copy only `WAYLOOM.PRG` into `GARMIN/APPS` over USB. Disconnect to finish. On Mac, try [OpenMTP](https://openmtp.ganeshrvel.com/) if Finder doesn’t show the watch.
+Both listings are awaiting review. The links may not open yet. Once available, install your choice from Connect IQ and sync your watch in Garmin Connect.
 
-Venu 4 owners can also download the [41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-41mm.prg) or [45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-45mm.prg) file directly. Rename it `WAYLOOM.PRG` before copying.
+Open Wayloom outside and wait for **GPS ready**. A solid blue dot marks your position. For a workout, [add the field to your activity](docs/MAPS.md#during-a-garmin-activity).
 
-## Save streets before you go
+## Save streets offline
 
-Open **Maps** in [Fieldpin for iPhone](https://github.com/bradleyseanf/fieldpin-ios). Tap **Use my area**, then open Wayloom nearby. Once saved, the streets work offline. Look for **GPS ready** and a solid blue dot. The current street or trail name appears above the scale when available. Drag to explore and tap the target or **Recenter** to follow yourself. Tap **×** to exit.
+Optional street maps and courses use [Fieldpin Watch Tools for iPhone](https://apps.apple.com/app/id6852918972). Its App Store listing will open at release.
 
-Want a map inside a Garmin run or walk? [Wayloom Workout](docs/MAPS.md#during-a-garmin-activity) is an optional data field. The regular app works on its own.
+1. In **Fieldpin**, tap **Choose watch**, select it in Garmin Connect and confirm it in Fieldpin.
+2. Open **Maps** and choose **Use my area** while online. Allow location access.
+3. Open Wayloom near your phone and wait for **Map saved**. For Wayloom Workout, show the field near the phone to save its own copy.
 
-Map data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+[Map controls, GPS and privacy](docs/MAPS.md)
 
-[Using maps and GPS](docs/MAPS.md) &nbsp; [Build from source](docs/DEVELOPMENT.md) &nbsp; [MIT](LICENSE)
+Map downloads reveal the approximate area and your IP address to [OpenFreeMap](https://openfreemap.org/). Map data © [OpenMapTiles](https://openmaptiles.org/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Open source under the [MIT License](LICENSE).
