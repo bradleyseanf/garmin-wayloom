@@ -14,7 +14,7 @@ function drawStreet(dc as Dc,name as String,preferred as Graphics.FontType,
     if (dc.getTextWidthInPixels(name,font) > cap) { font = compact; }
     var text = name;
     if (dc.getTextWidthInPixels(text,font) > cap) {
-        var fitted = Graphics.fitTextToArea(text,font,cap,dc.getFontHeight(font),true);
+        var fitted = fitMapLabel(dc,text,font,cap);
         if (fitted == null || fitted.length() == 0) { return; }
         text = fitted;
     }
@@ -26,4 +26,16 @@ function drawStreet(dc as Dc,name as String,preferred as Graphics.FontType,
     dc.fillRoundedRectangle(x-w/2,y-height/2,w,height,height/2);
     dc.setColor(0xF5F7F4,Graphics.COLOR_TRANSPARENT);
     dc.drawText(x,y,font,text,Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+}
+
+// This fallback is only used for oversized labels on CIQ 3.0.
+function fitMapLabel(dc as Dc, text as String, font as Graphics.FontType, cap as Number) as String? {
+    if (Graphics has :fitTextToArea) {
+        return Graphics.fitTextToArea(text,font,cap,dc.getFontHeight(font),true);
+    }
+    for (var n = text.length()-1; n > 0; n--) {
+        var part = text.substring(0,n)+"…";
+        if (dc.getTextWidthInPixels(part,font) <= cap) { return part; }
+    }
+    return null;
 }

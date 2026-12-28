@@ -46,7 +46,8 @@ class MapCanvas {
         east = midX+border;
         north = midY-border;
         south = midY+border;
-        dc.setColor(LAND,LAND);
+        var palette = size <= 280 ? MIP_LAYERS : LAYERS;
+        dc.setColor(palette[0],palette[0]);
         dc.clear();
         for (var i = 0; i < course.base.size(); i++) {
             var item = course.base[i];
@@ -58,10 +59,10 @@ class MapCanvas {
                     var wy = screenY(item.y[j]);
                     water.add([limit(wx),limit(wy)]);
                 }
-                dc.setColor(WATER,Graphics.COLOR_TRANSPARENT);
+                dc.setColor(palette[3],Graphics.COLOR_TRANSPARENT);
                 dc.fillPolygon(water);
             } else {
-                stroke(dc,item,item.kind == 4 ? 5 : (item.kind == 2 ? 4 : 2),LAYERS[item.kind],false);
+                stroke(dc,item,item.kind == 4 ? 5 : (item.kind == 2 ? 4 : 2),palette[item.kind],false);
             }
         }
         stroke(dc,track,12,0x0B1C1B,true);

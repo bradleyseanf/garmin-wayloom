@@ -222,7 +222,9 @@ class AreaSync {
         }
         var candidate = transfer.complete() ? areaFrom(transfer.data) : null;
         if (candidate == null) { reset(); tell("Map incomplete"); return; }
-        if (!store(transfer.data,candidate.digest)) {
+        // The candidate owns the bytes until storage readback.
+        transfer.data = []b;
+        if (!store(candidate)) {
             reset();
             tell("Storage full");
             return;
@@ -236,11 +238,17 @@ class AreaSync {
         send({"op"=>"astored","sid"=>accepted});
     }
 
-    function store(bytes as ByteArray, hash as String) as Boolean {
-        try { writeArea(bytes); } catch(e) { return false; }
+    // Keep the old area for rollback. Release the new wire buffer before
+    // reading the saved bytes so a 128 KiB field never needs three maps.
+    function store(candidate as Neighborhood) as Boolean {
+        try { writeArea(candidate.data); } catch(e) { return false; }
+        candidate.data = []b;
         try {
             var check = readArea();
-            if (check instanceof ByteArray && hash.equals(checksum(check))) { return true; }
+            if (check instanceof ByteArray && candidate.digest.equals(checksum(check))) {
+                candidate.data = check;
+                return true;
+            }
         } catch(e) { /* Failed readback needs the same rollback as a bad digest. */ }
         var old = area;
         try { writeArea(old != null ? old.data : null); } catch(e) { return false; }

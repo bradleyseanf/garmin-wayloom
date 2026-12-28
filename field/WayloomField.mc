@@ -57,9 +57,21 @@ class WorkoutMap extends WatchUi.DataField {
 
     private function badge(dc as Dc, text as String, y as Number) as Void {
         var font = Graphics.FONT_XTINY;
-        var wide = dc.getTextWidthInPixels(text,font)+22;
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var inset = w >= 122 ? 22 : 4;
+        var cap = (h >= 205 && w >= 200 ? w*7/10 : w)-inset;
+        if (cap < 1) { return; }
         var high = dc.getFontHeight(font)+4;
-        var x = dc.getWidth()/2;
+        // Keep long sync notices inside the bezel. A split data screen
+        // can be much narrower than a full-screen map.
+        if (dc.getTextWidthInPixels(text,font) > cap) {
+            var short = fitMapLabel(dc,text,font,cap);
+            if (short == null || short.length() == 0) { return; }
+            text = short;
+        }
+        var wide = dc.getTextWidthInPixels(text,font)+inset;
+        var x = w/2;
         dc.setColor(0x061211,Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x-wide/2,y-high/2,wide,high,high/2);
         dc.setColor(0xF5FAF4,Graphics.COLOR_TRANSPARENT);
@@ -80,16 +92,21 @@ class WorkoutMap extends WatchUi.DataField {
         if (sync.note.length() > 0) { text = sync.note; }
         if (sync.percent >= 0) { text = "Map "+sync.percent.toString()+"%"; }
         if (w < 200 && !path.fix) { text = "GPS"; }
-        badge(dc,text,h > 260 ? h-56 : h-24);
-        if (h > 255 && w > 230) {
+        var full = h >= 205 && w >= 200;
+        var large = h >= 354 && w >= 340;
+        var inset = large ? 56 : full ? h*15/100 : 24;
+        badge(dc,text,h-inset);
+        if (full) {
             var label = !path.fix ? "North up" : renderer.outside ? "Outside map" : "GPS ready";
-            if (h >= 354 && w >= 340 && path.fix && !renderer.outside) {
+            var y = large ? h-106 : h*71/100;
+            var high = large ? 44 : dc.getFontHeight(Graphics.FONT_XTINY)+4;
+            if (path.fix && !renderer.outside && y+high+2 <= h-inset) {
                 var name = streetName.current(sync.area,path);
                 if (name != null) {
-                    drawStreet(dc,name,Graphics.FONT_XTINY,Graphics.FONT_XTINY,h-106,w*7/10,44);
+                    drawStreet(dc,name,Graphics.FONT_XTINY,Graphics.FONT_XTINY,y,w*7/10,high);
                 }
             }
-            badge(dc,label,45);
+            badge(dc,label,large ? 45 : inset);
         }
     }
 }

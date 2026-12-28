@@ -1,0 +1,6 @@
+<resources>
+    <font id="Caption" filename="Caption.fnt" antialias="true"/>
+    <font id="Small" filename="Small.fnt" antialias="true"/>
+    <font id="Body" filename="Body.fnt" antialias="true"/>
+    <font id="Title" filename="Title.fnt" antialias="true"/>
+</resources>

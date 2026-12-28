@@ -1,6 +1,9 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
+// The drag callbacks are optional on devices before CIQ 3.3.
+enum PanPhase { PAN_START, PAN_CONTINUE, PAN_STOP }
+
 // A single touch can finish with drag-stop, release, flick, swipe and tap
 // callbacks. Once displacement has been applied, consume the trailing events.
 class MapPan {
@@ -34,11 +37,11 @@ class MapPan {
 
     // A true return value means the view needs a frame, including the last
     // frame after lift when a partially drawn street layer can resume.
-    function drag(kind as WatchUi.DragType, px as Number, py as Number, zoom as Number, now as Number) as Boolean {
+    function drag(kind as PanPhase, px as Number, py as Number, zoom as Number, now as Number) as Boolean {
         if (!window.canPan) { return false; }
-        if (kind == WatchUi.DRAG_TYPE_START || !active) {
-            if (active || kind == WatchUi.DRAG_TYPE_STOP ||
-                (kind == WatchUi.DRAG_TYPE_CONTINUE && recent(now))) { return false; }
+        if (kind == PAN_START || !active) {
+            if (active || kind == PAN_STOP ||
+                (kind == PAN_CONTINUE && recent(now))) { return false; }
             active = true;
             x = px;
             y = py;
@@ -53,7 +56,7 @@ class MapPan {
             x = px;
             y = py;
         }
-        if (kind == WatchUi.DRAG_TYPE_STOP) { return finish(now); }
+        if (kind == PAN_STOP) { return finish(now); }
         return changed;
     }
 
@@ -61,7 +64,7 @@ class MapPan {
         // A release may describe the original hold point. Only use that pair
         // of coordinates when the firmware sent no continuous drag events.
         if (moving) { return finish(now); }
-        return drag(WatchUi.DRAG_TYPE_STOP,px,py,zoom,now);
+        return drag(PAN_STOP,px,py,zoom,now);
     }
 
     function swipe(dir as WatchUi.SwipeDirection, zoom as Number, now as Number) as Boolean {
@@ -76,7 +79,7 @@ class MapPan {
     }
 
     function flick(px as Number, py as Number, direction as Number, zoom as Number, now as Number) as Boolean {
-        if (drag(WatchUi.DRAG_TYPE_STOP,px,py,zoom,now)) { return true; }
+        if (drag(PAN_STOP,px,py,zoom,now)) { return true; }
         if (direction < 45 || direction >= 315) { return swipe(WatchUi.SWIPE_UP,zoom,now); }
         if (direction < 135) { return swipe(WatchUi.SWIPE_RIGHT,zoom,now); }
         if (direction < 225) { return swipe(WatchUi.SWIPE_DOWN,zoom,now); }

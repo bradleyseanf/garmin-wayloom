@@ -10,6 +10,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import release_gate as gate
+import watch_bundle
 from release_gate import require, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,12 @@ REPO = "bradleyseanf/garmin-" + APP.lower()
 VERSION = ET.parse(ROOT / "manifest.xml").getroot()[0].attrib["version"]
 TAG = "v" + VERSION
 PRODUCTS = [APP] + (["WayloomWorkout"] if (ROOT / "field.xml").exists() else [])
-FILES = sorted(f"{name}-{size}mm.prg" for name in PRODUCTS for size in (41, 45))
+FILES = sorted([f"{name}-{size}mm.prg" for name in PRODUCTS for size in (41, 45)]
+               + [f"{name}-Watches.zip" for name in PRODUCTS])
+
+
+def limit(name):
+    return 48_000_000 if name.endswith("-Watches.zip") else 2_000_000
 
 
 def api(path, *args):
@@ -35,7 +41,7 @@ def sums(binaries):
     lines = []
     for name in FILES:
         data = binaries[name]
-        require(0 < len(data) <= 2_000_000, "Bad program size.")
+        require(0 < len(data) <= limit(name), "Bad program size.")
         lines.append(f"{digest(data)}  {name}\n")
     return "".join(lines).encode("ascii")
 
@@ -53,7 +59,7 @@ def local_key():
 
 
 def build(mode):
-    subprocess.run(["scripts/build.sh", mode], cwd=ROOT, check=True, timeout=420)
+    subprocess.run(["scripts/build.sh", mode], cwd=ROOT, check=True, timeout=1200)
 
 
 def outputs():
@@ -62,6 +68,10 @@ def outputs():
     checksum = folder / "SHA256SUMS"
     require(not folder.is_symlink() and not any(path.is_symlink() for path in [*files, checksum]),
             "Build outputs cannot be symlinks.")
+    for product in PRODUCTS:
+        content = watch_bundle.export(product, folder)
+        require(0 < len(content) <= limit(product + "-Watches.zip"), "Unexpected watch bundle size.")
+        (folder / (product + "-Watches.zip")).write_bytes(content)
     data = sums({path.name: path.read_bytes() for path in files})
     checksum.write_bytes(data)
     return files, checksum, data
@@ -70,6 +80,7 @@ def outputs():
 def prepare():
     local_key()
     build("release")
+    build("package")
     _, _, manifest = outputs()
     require(not LOCK.parent.is_symlink() and not LOCK.is_symlink(), "Check the release path.")
     LOCK.parent.mkdir(exist_ok=True)
@@ -140,9 +151,9 @@ def publish():
             "The draft must contain just the programs and their checksums.")
     blobs = {}
     for asset in draft["assets"]:
-        require(asset["uploader"]["login"] == env["GITHUB_ACTOR"] and asset["state"] == "uploaded" and 0 < asset["size"] <= 2_000_000, "Bad upload.")
+        require(asset["uploader"]["login"] == env["GITHUB_ACTOR"] and asset["state"] == "uploaded" and 0 < asset["size"] <= limit(asset["name"]), "Bad upload.")
         data = subprocess.check_output(["gh", "api", f"repos/{REPO}/releases/assets/{asset['id']}",
-                                        "-H", "Accept: application/octet-stream"], timeout=60)
+                                        "-H", "Accept: application/octet-stream"], timeout=120)
         require(len(data) == asset["size"] and asset["digest"] == "sha256:" + digest(data), "Broken asset.")
         blobs[asset["name"]] = data
     manifest = blobs.pop("SHA256SUMS")

@@ -5,20 +5,22 @@ import Toybox.Time;
 // Ask the device which satellite configuration it can provide. Older
 // firmware, power modes and system policies can require the default.
 function startPosition(listener as (Method(info as Position.Info) as Void)) as Boolean {
-    try {
-        var best = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
-        var all = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
-        if (Position.hasConfigurationSupport(best)) {
-            Position.enableLocationEvents({:acquisitionType=>Position.LOCATION_CONTINUOUS,
-                                           :configuration=>best},listener);
-            return true;
-        }
-        if (Position.hasConfigurationSupport(all)) {
-            Position.enableLocationEvents({:acquisitionType=>Position.LOCATION_CONTINUOUS,
-                                           :configuration=>all},listener);
-            return true;
-        }
-    } catch (e) { /* Continue with the user's system configuration. */ }
+    if (Position has :hasConfigurationSupport) {
+        try {
+            if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5) &&
+                 Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
+                Position.enableLocationEvents({:acquisitionType=>Position.LOCATION_CONTINUOUS,
+                    :configuration=>Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5},listener);
+                return true;
+            }
+            if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1) &&
+                 Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
+                Position.enableLocationEvents({:acquisitionType=>Position.LOCATION_CONTINUOUS,
+                    :configuration=>Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1},listener);
+                return true;
+            }
+        } catch (e) { /* Continue with the user's system configuration. */ }
+    }
     return startDefaultPosition(listener);
 }
 

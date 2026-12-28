@@ -24,11 +24,10 @@ class WayloomInput extends WatchUi.BehaviorDelegate {
     }
 
     function onKey(evt as KeyEvent) as Boolean {
-        if (evt.getKey() == WatchUi.KEY_ESC) { return view.back(); }
-        if (evt.getKey() != WatchUi.KEY_ENTER) { return false; }
-        view.primary();
-        return true;
+        return view.key(evt.getKey());
     }
+
+    function onMenu() as Boolean { return view.key(WatchUi.KEY_MENU); }
 
     function onSwipe(evt as SwipeEvent) as Boolean {
         var d = evt.getDirection();

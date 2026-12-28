@@ -33,9 +33,9 @@ class TestMapLink extends AreaSync {
         if (lastOp.equals("area")) { queries++; }
     }
 
-    function store(bytes as ByteArray, hash as String) as Boolean {
+    function store(candidate as Neighborhood) as Boolean {
         if (!writable) { return false; }
-        Test.assertEqual(checksum(bytes),hash);
+        Test.assertEqual(checksum(candidate.data),candidate.digest);
         commits++;
         return true;
     }
@@ -182,6 +182,13 @@ class TestAreaStorage extends AreaSync {
         writes++;
     }
 
+    function install(raw as ByteArray) as Boolean {
+        var candidate = areaFrom(raw);
+        if (candidate == null || !store(candidate)) { return false; }
+        Test.assertEqual(checksum(raw),checksum(candidate.data));
+        return true;
+    }
+
     function digest() as String {
         var b = disk;
         return b != null ? checksum(b) : "";
@@ -195,20 +202,20 @@ function rollbackOnVerificationFailure(logger as Logger) as Boolean {
     var replacement = streetCrossing();
     var expected = checksum(replacement);
     test.fault = 1;
-    Test.assert(!test.store(replacement,expected));
+    Test.assert(!test.install(replacement));
     Test.assertEqual(old,test.digest());
     test.fault = 2;
-    Test.assert(!test.store(replacement,expected));
+    Test.assert(!test.install(replacement));
     Test.assertEqual(old,test.digest());
     test.fault = 0;
-    Test.assert(test.store(replacement,expected));
+    Test.assert(test.install(replacement));
     Test.assertEqual(expected,test.digest());
     Test.assertEqual(5,test.writes);
     var first = new TestAreaStorage();
     first.area = null;
     first.disk = null;
     first.fault = 1;
-    Test.assert(!first.store(replacement,expected));
+    Test.assert(!first.install(replacement));
     Test.assert(first.disk == null);
     return true;
 }

@@ -1,6 +1,21 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
+
+const MIP_LAYERS = [0x000000,0x55AA55,0xAAAAAA,0x0055AA,0xAAFFFF,0x005500,0x555555,0x55AAAA];
+
+// The factory and reference type arrived in CIQ 4. Keep the returned
+// bitmap pinned for the view lifetime on devices with a graphics pool.
+function mapLayer(w as Number, h as Number, palette as Array<Number>, indexed as Boolean) as Graphics.BufferedBitmap {
+    if (Graphics has :createBufferedBitmap) {
+        var ref = indexed ?
+            Graphics.createBufferedBitmap({:width=>w,:height=>h,:palette=>palette,:colorDepth=>4}) :
+            Graphics.createBufferedBitmap({:width=>w,:height=>h,:palette=>palette});
+        if (ref has :get) { return ref.get() as Graphics.BufferedBitmap; }
+    }
+    return new Graphics.BufferedBitmap({:width=>w,:height=>h,:palette=>palette});
+}
 
 // One renderer for a full watch app and the differently shaped Run fields.
 class NorthMap {
@@ -13,6 +28,8 @@ class NorthMap {
     private var p as Float = 1.0f;
     private var s as Float = 1.0f;
     var outside as Boolean = false;
+    // Only the standalone app has square, width-scaled touch coordinates.
+    var square as Boolean = false;
 
     var window as MapWindow;
     var pending as Boolean = false;
@@ -34,9 +51,15 @@ class NorthMap {
     private var sparse as Boolean = false;
     var empty as Boolean = false;
     private const BATCH = 450;
-    private const COLORS = [0x0B1F1C,0x7B9D75,0x687C79,0x17566C,0x96A6A1,0x233D38,0x344F46,0x507168];
+    private var colors as Array<Number>;
 
-    function initialize() { window = new MapWindow(); }
+    function initialize() {
+        window = new MapWindow();
+        // The small MIP watches have a limited palette. Use exact colors
+        // for both the indexed layer and direct drawing on the display.
+        colors = System.getDeviceSettings().screenWidth <= 280 ? MIP_LAYERS :
+            [0x0B1F1C,0x7B9D75,0x687C79,0x17566C,0x96A6A1,0x233D38,0x344F46,0x507168];
+    }
 
     private function sx(x as Number) as Number { return ((x-mx)*p+cx).toNumber(); }
     private function sy(y as Number) as Number { return ((y-my)*p+cy).toNumber(); }
@@ -157,7 +180,7 @@ class NorthMap {
             cost += count+2;
             at += 6;
             if (prev != kind) {
-                dc.setColor(COLORS[kind],Graphics.COLOR_TRANSPARENT);
+                dc.setColor(colors[kind],Graphics.COLOR_TRANSPARENT);
                 var pen = (pens[kind]*s).toNumber();
                 dc.setPenWidth(pen < 1 ? 1 : pen);
                 prev = kind;
@@ -200,18 +223,19 @@ class NorthMap {
         // Cover a typical swipe without a restart. The .get() object pins
         // these indexed pixels until hide. Short fields need less padding.
         pad = (w < h ? w : h)/4;
-        try {
-            // The static layer only needs five opaque colors. Keep the live
-            // trail, controls and marker on the antialiased watch display.
-            roads = Graphics.createBufferedBitmap({:width=>w+2*pad,:height=>h+2*pad,
-                :palette=>COLORS,:colorDepth=>4}).get() as Graphics.BufferedBitmap;
-        } catch (e) {
-            // Retry with a screen-sized indexed surface on smaller pools.
+        // CIQ 3 keeps bitmaps in the app heap. Reserve the 128 KiB
+        // activity field for map replacement and the live trail.
+        if (!square && !(Graphics has :createBufferedBitmap)) {
             pad = 0;
-            try {
-                roads = Graphics.createBufferedBitmap({:width=>w,:height=>h,:palette=>COLORS})
-                    .get() as Graphics.BufferedBitmap;
-            } catch (fallback) { direct = true; }
+            direct = true;
+            return;
+        }
+        try {
+            roads = mapLayer(w+2*pad,h+2*pad,colors,true);
+        } catch (e) {
+            pad = 0;
+            try { roads = mapLayer(w,h,colors,false); }
+            catch (fallback) { direct = true; }
         }
     }
 
@@ -226,7 +250,9 @@ class NorthMap {
         var height = h-y;
         if (dx < -pad) { width += dx+pad; }
         if (dy < -pad) { height += dy+pad; }
-        if (width > 0 && height > 0) { dc.drawOffsetBitmap(x,y,left,top,width,height,layer); }
+        if (width <= 0 || height <= 0) { return; }
+        if (dc has :drawOffsetBitmap) { dc.drawOffsetBitmap(x,y,left,top,width,height,layer); }
+        else { dc.drawBitmap(dx-pad,dy-pad,layer); }
     }
 
     private function streets(dc as Dc, map as Neighborhood) as Void {
@@ -253,7 +279,7 @@ class NorthMap {
                 // lifetime. A cache flag on a weak reference is unnecessary.
                 if (fresh) {
                     var surface = layer.getDc();
-                    surface.setColor(0x0B1F1C,0x0B1F1C);
+                    surface.setColor(colors[0],colors[0]);
                     surface.clear();
                 }
                 var n = selected.size();
@@ -320,12 +346,13 @@ class NorthMap {
     }
 
     function draw(dc as Dc, live as Footpath, map as Neighborhood?, zoom as Number) as Void {
-        if (w != dc.getWidth() || h != dc.getHeight()) { discard(); }
+        var height = square && dc.getHeight() > dc.getWidth() ? dc.getWidth() : dc.getHeight();
+        if (w != dc.getWidth() || h != height) { discard(); }
         w = dc.getWidth();
-        h = dc.getHeight();
+        h = height;
         cx = w/2;
         cy = h/2;
-        dc.setColor(0x0B1F1C,0x0B1F1C);
+        dc.setColor(colors[0],colors[0]);
         dc.clear();
         s = (w < h ? w : h)/390.0f;
         if (s < 0.42f) { s = 0.42f; }

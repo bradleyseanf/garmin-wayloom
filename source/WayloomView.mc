@@ -25,6 +25,7 @@ class WayloomView extends PhoneView {
     private var message as String = "";
     private var hint as String = "";
     private var destination as Number = -1;
+    private var focus as Number = -1;
 
     function initialize() {
         PhoneView.initialize();
@@ -202,10 +203,37 @@ class WayloomView extends PhoneView {
         } catch(e) { alert("Could not remove","Try again"); }
     }
 
+    function key(key as WatchUi.Key) as Boolean {
+        if (key == WatchUi.KEY_ESC) { return back(); }
+        if (key == WatchUi.KEY_ENTER) { primary(); return true; }
+        var step = key == WatchUi.KEY_UP ? -1 : key == WatchUi.KEY_DOWN ? 1 : 0;
+        if (key == WatchUi.KEY_MENU && page == OVERVIEW) {
+            focus = 0;
+            page = OPTIONS;
+        } else if (step == 0) { return false; }
+        else if (page == OVERVIEW) {
+            if (slot > 0) { browse(step); }
+            else { page = OPTIONS; }
+            focus = 0;
+        } else if (page == OPTIONS) {
+            var n = slot > 0 ? 3 : 2;
+            focus = focus < 0 ? 0 : (focus+n+step)%n;
+        } else if (page == TRACK) {
+            zoom = (zoom+ZOOMS.size()+step)%ZOOMS.size();
+        } else { return false; }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
     function primary() as Void {
         if (page == OVERVIEW) { openGuide(); }
         else if (page == TRACK) { zoom = (zoom+1)%ZOOMS.size(); }
-        else if (page == OPTIONS) { beginTransfer(); }
+        else if (page == OPTIONS) {
+            if (focus == 1) { page = MAP_INFO; }
+            else if (focus == 2 && slot > 0) { page = REMOVE; }
+            else { beginTransfer(); }
+        }
+        else if (page == REMOVE && focus == 2) { removeCurrent(); }
         else { back(); }
         WatchUi.requestUpdate();
     }
@@ -234,6 +262,7 @@ class WayloomView extends PhoneView {
     }
 
     function tap(x as Number, y as Number) as Void {
+        if (y >= 390) { return; }
         if (page == OVERVIEW) {
             if (slot == 0) {
                 if (y >= 213 && y < 299) { beginTransfer(); }
@@ -242,6 +271,7 @@ class WayloomView extends PhoneView {
             else if (y < 96) { browse(1); }
             else { page = OPTIONS; }
         } else if (page == OPTIONS) {
+            focus = -1;
             if (y >= 75 && y <= 142) { beginTransfer(); }
             else if (y >= 148 && y <= 210) { page = MAP_INFO; }
             else if (y >= 215 && y <= 276 && slot > 0) { page = REMOVE; }
@@ -277,23 +307,18 @@ class WayloomView extends PhoneView {
         }
     }
 
-    private function choice(dc as Dc,y as Number,name as String) as Void {
-        capsule(dc,195,y,258,57,WELL);
-        label(dc,195,y,small,name,INK);
-    }
-
     private function options(dc as Dc) as Void {
         fit(dc,195,47,220,small,course.title,ACCENT);
-        choice(dc,108,"Receive route");
-        choice(dc,178,"Map info");
-        if (slot > 0) { choice(dc,245,"Remove route"); }
+        menuRow(dc,108,"Receive route",focus == 0);
+        menuRow(dc,178,"Map info",focus == 1);
+        if (slot > 0) { menuRow(dc,245,"Remove route",focus == 2); }
         label(dc,195,314,small,"Back",ACCENT);
     }
 
     private function info(dc as Dc) as Void {
         label(dc,195,53,small,"Map info",ACCENT);
-        label(dc,195,108,small,"Swipe left for next route.",INK);
-        label(dc,195,143,small,"Tap to zoom on the go.",INK);
+        label(dc,195,108,small,buttonsOnly ? "Up and Down for routes." : "Swipe left for next route.",INK);
+        label(dc,195,143,small,buttonsOnly ? "Start to zoom on the go." : "Tap to zoom on the go.",INK);
         label(dc,195,187,small,"Turns follow the track.",SUBTLE);
         label(dc,195,218,small,"No rerouting.",SUBTLE);
         if (course.base.size() > 0) {

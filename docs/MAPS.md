@@ -26,13 +26,17 @@ While **Finding GPS** is on screen, go outside away from tall buildings and tree
 
 If the watch still cannot find a position, sync it with Garmin Connect and compare with Garmin’s outdoor Run screen in the same spot. [Garmin’s satellite reception guide](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-8F933BDD-AE3F-447F-9A06-64C4A3257DA5.html) covers satellite data and reception.
 
+## Watch buttons
+
+Use **Up** and **Down** to zoom. Press **Start** for the menu. Choose **Pan map** and press **Start** to change axis. **Back** returns to your position.
+
 ## During a Garmin activity
 
-[Wayloom Workout for 41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-41mm.prg) &nbsp; [Wayloom Workout for 45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-45mm.prg)
+[Find your model](https://bradleyseanf.github.io/fieldpin-ios/watches/) &nbsp; [Workout ZIP](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-Watches.zip) &nbsp; [Venu 4 41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-41mm.prg) &nbsp; [Venu 4 45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/WayloomWorkout-45mm.prg)
 
 This optional data field lets Garmin’s Run or Walk activity keep recording while you look at the map. It has separate storage and a separate install. Use the regular Wayloom app for a quick look without recording.
 
-1. Rename the field to `WAYRUN.PRG`. Copy it to `GARMIN/APPS` and disconnect.
+1. Choose your model folder in the ZIP. For a direct Venu 4 download, rename it `WAYRUN.PRG`. Copy `WAYRUN.PRG` to `GARMIN/APPS` and disconnect.
 2. Choose the activity, open settings and select **Data Screens**. Add a screen with one field. Choose **Connect IQ** and **Wayloom Workout**.
 3. Display that screen once with Fieldpin open nearby. Let it save its own copy of the map. Start your Garmin activity as usual.
 

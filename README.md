@@ -1,12 +1,14 @@
 ![Wayloom on a Venu 4 following a simulated walk by the Central Park reservoir](docs/images/banner.png)
 
-See your position, nearby streets and the path you’ve walked. Wayloom draws a live trail using your Venu 4’s GPS. You can start without a phone or route file.
+See your position, nearby streets and the path you’ve walked. Wayloom starts with your watch GPS. No phone or route file needed.
 
-**[Download 41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-41mm.prg)** &nbsp; **[Download 45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-45mm.prg)**
+**[Find your watch](https://bradleyseanf.github.io/fieldpin-ios/watches/)** &nbsp; [All supported models](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-Watches.zip)
 
 ## Install
 
-Rename your download to `WAYLOOM.PRG`. Copy it to `GARMIN/APPS` over USB and disconnect the watch. On a Mac, use [OpenMTP](https://openmtp.ganeshrvel.com/) if Finder doesn’t show the watch.
+Unzip the download. Find your exact watch and case size in **Start here.txt**. Open its folder and copy only `WAYLOOM.PRG` into `GARMIN/APPS` over USB. Disconnect to finish. On Mac, try [OpenMTP](https://openmtp.ganeshrvel.com/) if Finder doesn’t show the watch.
+
+Venu 4 owners can also download the [41 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-41mm.prg) or [45 mm](https://github.com/bradleyseanf/garmin-wayloom/releases/latest/download/Wayloom-45mm.prg) file directly. Rename it `WAYLOOM.PRG` before copying.
 
 ## Save streets before you go
 

@@ -24,6 +24,9 @@ class Transfer {
         id = sid;
         pieces = partCount;
         count = byteCount;
+        // Allocate once. Appending each 900-byte part can otherwise leave
+        // two nearly complete maps live during a resize on a small field.
+        data = new [byteCount]b;
         expected = hash;
         return true;
     }
@@ -36,7 +39,9 @@ class Transfer {
         var bytes = unbase64(text);
         var size = received == pieces-1 ? count-received*CHUNK_BYTES : CHUNK_BYTES;
         if (bytes == null || bytes.size() != size) { return false; }
-        data.addAll(bytes);
+        var start = received*CHUNK_BYTES;
+        var buffer = data;
+        for (var i = 0; i < size; i++) { buffer[start+i] = bytes[i]; }
         received++;
         return true;
     }

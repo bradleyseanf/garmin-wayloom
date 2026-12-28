@@ -84,12 +84,12 @@ function oneMovePerGesture(logger as Logger) as Boolean {
     var win = new MapWindow();
     win.locate(trail,null);
     var pan = new MapPan(win);
-    Test.assert(!pan.drag(WatchUi.DRAG_TYPE_START,120,150,0,100));
-    Test.assert(!pan.drag(WatchUi.DRAG_TYPE_CONTINUE,121,152,0,110));
-    Test.assert(pan.drag(WatchUi.DRAG_TYPE_CONTINUE,159,150,0,135));
+    Test.assert(!pan.drag(PAN_START,120,150,0,100));
+    Test.assert(!pan.drag(PAN_CONTINUE,121,152,0,110));
+    Test.assert(pan.drag(PAN_CONTINUE,159,150,0,135));
     Test.assert(pan.moving && (win.x+50).abs() < 0.01f);
-    Test.assert(!pan.drag(WatchUi.DRAG_TYPE_START,150,150,0,145));
-    Test.assert(pan.drag(WatchUi.DRAG_TYPE_STOP,198,150,0,190));
+    Test.assert(!pan.drag(PAN_START,150,150,0,145));
+    Test.assert(pan.drag(PAN_STOP,198,150,0,190));
     Test.assert(!pan.moving && (win.x+100).abs() < 0.01f);
     Test.assert(!pan.release(120,150,0,200));
     Test.assert(!pan.flick(198,150,90,0,210));
@@ -109,11 +109,11 @@ function holdReleaseAndSecondDrag(logger as Logger) as Boolean {
     var win = new MapWindow();
     win.locate(new Footpath(),areaFrom(b));
     var pan = new MapPan(win);
-    pan.drag(WatchUi.DRAG_TYPE_START,120,150,0,1000);
+    pan.drag(PAN_START,120,150,0,1000);
     Test.assert(pan.release(159,150,0,1500));
     // A real new touch can start immediately after a completed gesture.
-    pan.drag(WatchUi.DRAG_TYPE_START,159,150,0,1510);
-    Test.assert(pan.drag(WatchUi.DRAG_TYPE_CONTINUE,198,150,0,1550));
+    pan.drag(PAN_START,159,150,0,1510);
+    Test.assert(pan.drag(PAN_CONTINUE,198,150,0,1550));
     Test.assert(pan.release(159,150,0,1570));
     Test.assert((win.x+100).abs() < 0.01f && !pan.moving);
     return true;
@@ -125,10 +125,11 @@ function sparseStreetsAndEmptyView(logger as Logger) as Boolean {
     if (b == null) { return false; }
     var area = areaFrom(b);
     if (area == null) { return false; }
-    var screen = Graphics.createBufferedBitmap({:width=>180,:height=>180}).get() as Graphics.BufferedBitmap;
+    var screen = mapTestSurface(180,180);
     var dc = screen.getDc();
     var trail = new Footpath();
     var map = new NorthMap();
+    map.square = true;
     trail.locate(area.lat,area.lon,true);
     map.draw(dc,trail,area,0);
     Test.assert(map.empty && !map.pending && !map.outside);
@@ -157,10 +158,11 @@ function roundStreetVisibility(logger as Logger) as Boolean {
     var across = areaFrom(unbase64("V00BAAAAAAAAAAAACAcBAAICeYaAgJwHgGQIgA=="));
     var lake = areaFrom(unbase64("V00BAAAAAAAAAAAACAcBAAMFeYZ5hpxHhpzHeWTIeWRIhpxHhg=="));
     if (around == null || across == null || lake == null) { return false; }
-    var screen = Graphics.createBufferedBitmap({:width=>180,:height=>180}).get() as Graphics.BufferedBitmap;
+    var screen = mapTestSurface(180,180);
     var dc = screen.getDc();
     var trail = new Footpath();
     var map = new NorthMap();
+    map.square = true;
     map.draw(dc,trail,around,1);
     Test.assert(map.empty);
     map.draw(dc,trail,around,0);

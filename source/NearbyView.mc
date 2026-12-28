@@ -8,6 +8,8 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 enum NearbyPage { LIVE, MENU, CREDITS, DETAILS }
+enum MapChoice { SAVE_MAP, ROUTES, MAP_HELP, ATTRIBUTION, PAN_MAP, RETRY_FIX }
+const MAP_CHOICES = ["Sync nearby map","Planned routes","Using maps","Map credits","Pan map","Retry GPS"];
 
 // Keep the touch target well inside the round bezel and independent of GPS.
 function hitsMapExit(x as Number,y as Number) as Boolean {
@@ -48,6 +50,9 @@ class NearbyView extends Dial {
     private var notified as Boolean = false;
     private var street as StreetAction = NONE;
     private var pickedScale as Boolean = false;
+    private var keyMenu as Array<MapChoice> = [];
+    private var focus as Number = 0;
+    private var axis as Number = 0;
 
     function initialize() {
         Dial.initialize();
@@ -56,6 +61,7 @@ class NearbyView extends Dial {
         pin = new StartPin();
         prompt = new GpsPrompt();
         map = new NorthMap();
+        map.square = true;
         streetName = new StreetName();
         caption = WatchUi.loadResource(Rez.Fonts.Caption) as Graphics.FontType;
         pan = new MapPan(map.window);
@@ -67,6 +73,7 @@ class NearbyView extends Dial {
     function onShow() as Void {
         sync.show();
         pan.reset();
+        axis = 0;
         queued = false;
         recenter = false;
         notified = false;
@@ -171,7 +178,11 @@ class NearbyView extends Dial {
 
     function back() as Boolean {
         if (screen == LIVE) {
-            System.exit();
+            if (axis == 0) { System.exit(); }
+            axis = 0;
+            map.window.follow();
+            frame();
+            return true;
         }
         screen = screen == MENU ? LIVE : MENU;
         WatchUi.requestUpdate();
@@ -179,8 +190,66 @@ class NearbyView extends Dial {
     }
 
     function options() as Void {
+        keyMenu = [];
         screen = screen == LIVE ? MENU : LIVE;
         WatchUi.requestUpdate();
+    }
+
+    // Keep the map alive while navigating buttons. Pushing a system menu
+    // would stop the location feed and interrupt a pending map transfer.
+    function openKeyMenu() as Boolean {
+        if (screen == MENU && keyMenu.size() > 0) { return back(); }
+        screen = MENU;
+        keyMenu = [SAVE_MAP,ROUTES];
+        if (map.window.canPan) { keyMenu.add(PAN_MAP); }
+        if (!path.fix && prompt.available()) { keyMenu.add(RETRY_FIX); }
+        keyMenu.add(MAP_HELP);
+        keyMenu.add(ATTRIBUTION);
+        focus = 0;
+        frame();
+        return true;
+    }
+
+    private function choose(item as MapChoice) as Void {
+        if (item == ROUTES) {
+            var view = new WayloomView();
+            WatchUi.pushView(view,new WayloomInput(view),WatchUi.SLIDE_UP);
+        } else if (item == MAP_HELP) { screen = DETAILS; }
+        else if (item == ATTRIBUTION) { screen = CREDITS; }
+        else {
+            screen = LIVE;
+            if (item == SAVE_MAP) { sync.checkPhone(map.outside); }
+            else if (item == RETRY_FIX) { retry(); }
+            else if (item == PAN_MAP) { axis = 1; }
+        }
+    }
+
+    function keyChoice() as MapChoice? {
+        return screen == MENU && keyMenu.size() > 0 ? keyMenu[focus] : null;
+    }
+
+    function key(key as WatchUi.Key) as Boolean {
+        if (key == WatchUi.KEY_ESC) { return back(); }
+        if (key == WatchUi.KEY_MENU) { return openKeyMenu(); }
+        var step = key == WatchUi.KEY_UP ? -1 : key == WatchUi.KEY_DOWN ? 1 : 0;
+        if (step == 0 && key != WatchUi.KEY_ENTER) { return false; }
+        var item = keyChoice();
+        if (item != null) {
+            var count = keyMenu.size();
+            if (step == 0) { choose(item); }
+            else { focus = (focus+count+step)%count; }
+        } else if (screen != LIVE) { return back(); }
+        else if (axis != 0) {
+            if (step == 0) { axis = 3-axis; }
+            else { map.window.move(axis == 2 ? -step*80 : 0,axis == 1 ? -step*80 : 0,zoom); }
+        } else if (step == 0 && !buttonsOnly) { zoomIn(); }
+        else if (step == 0 || !hasMap()) { return openKeyMenu(); }
+        else {
+            pickedScale = true;
+            if ((step < 0 && zoom < 2) || (step > 0 && zoom > -2)) { zoom -= step; }
+        }
+        frame();
+        return true;
     }
 
     function zoomIn() as Void {
@@ -207,7 +276,7 @@ class NearbyView extends Dial {
         if (screen == LIVE && map.pending && !pan.moving) { frame(); }
     }
 
-    function drag(kind as WatchUi.DragType,x as Number,y as Number) as Boolean {
+    function drag(kind as PanPhase,x as Number,y as Number) as Boolean {
         if (!hasMap()) { return false; }
         if (pan.drag(kind,x,y,zoom,System.getTimer())) { frame(); }
         return true;
@@ -236,6 +305,7 @@ class NearbyView extends Dial {
     }
 
     function tap(x as Number, y as Number) as Void {
+        if (y >= 390) { return; }
         if (screen == LIVE) {
             if (pan.consumeTap(System.getTimer())) { frame(); return; }
             if (hitsMapExit(x,y)) { back(); return; }
@@ -267,14 +337,15 @@ class NearbyView extends Dial {
                 map.window.move(195-x,195-y,zoom);
             } else { map.window.follow(); }
         } else if (screen == MENU) {
-            if (y >= 71 && y < 142) {
-                sync.checkPhone(map.outside);
-                screen = LIVE;
-            } else if (y >= 142 && y < 211) {
-                var view = new WayloomView();
-                WatchUi.pushView(view,new WayloomInput(view),WatchUi.SLIDE_UP);
-            } else if (y >= 211 && y < 279) { screen = DETAILS; }
-            else if (y >= 279 && y < 346) { screen = CREDITS; }
+            if (keyMenu.size() > 0) {
+                var row = (y-70)/69;
+                var index = row + (focus < 4 ? 0 : focus-3);
+                if (y >= 70 && row < 4 && index < keyMenu.size()) { choose(keyMenu[index]); }
+                else { back(); }
+            } else if (y >= 71 && y < 142) { choose(SAVE_MAP); }
+            else if (y >= 142 && y < 211) { choose(ROUTES); }
+            else if (y >= 211 && y < 279) { choose(MAP_HELP); }
+            else if (y >= 279 && y < 346) { choose(ATTRIBUTION); }
             else { back(); }
         } else { back(); }
         WatchUi.requestUpdate();
@@ -286,7 +357,13 @@ class NearbyView extends Dial {
     }
 
     private function info(dc as Dc) as Void {
-        if (screen == MENU) {
+        if (screen == MENU && keyMenu.size() > 0) {
+            label(dc,195,43,small,"Wayloom "+(focus+1)+"/"+keyMenu.size(),ACCENT);
+            var start = focus < 4 ? 0 : focus-3;
+            for (var i = start; i < start+4 && i < keyMenu.size(); i++) {
+                menuRow(dc,105+(i-start)*69,MAP_CHOICES[keyMenu[i]],i == focus);
+            }
+        } else if (screen == MENU) {
             label(dc,195,43,small,"Wayloom",ACCENT);
             row(dc,105,"Sync nearby map");
             row(dc,175,"Planned routes");
@@ -296,8 +373,8 @@ class NearbyView extends Dial {
             label(dc,195,59,small,"Offline maps",ACCENT);
             label(dc,195,114,small,"In Fieldpin, open Maps.",INK);
             label(dc,195,149,small,"Choose Use my area.",INK);
-            label(dc,195,201,small,"Drag or tap to move.",SUBTLE);
-            label(dc,195,236,small,"Tap the target to follow.",SUBTLE);
+            label(dc,195,201,small,buttonsOnly ? "Up and Down zoom." : "Drag or tap to move.",SUBTLE);
+            label(dc,195,236,small,buttonsOnly ? "Start opens the menu." : "Tap the target to follow.",SUBTLE);
             label(dc,195,268,small,"Blue means GPS ready.",SUBTLE);
             label(dc,195,306,small,"Back",ACCENT);
         } else {
@@ -351,6 +428,19 @@ class NearbyView extends Dial {
     }
 
     private function controls(dc as Dc) as Void {
+        if (buttonsOnly || axis != 0) {
+            capsule(dc,195,309,250,67,BLACK);
+            if (axis == 0) {
+                label(dc,195,295,small,"Start for menu",ACCENT);
+                fit(dc,151,322,106,small,map.scaleText(miles),INK);
+                map.scaleBar(dc,px(245),px(326),miles);
+            } else {
+                label(dc,195,295,small,axis == 1 ? "Pan north/south" : "Pan west/east",ACCENT);
+                fit(dc,195,322,225,small,"Start to switch",INK);
+                chip(dc,108,"Back to follow",INK);
+            }
+            return;
+        }
         closeButton(dc);
         var browse = map.window.manual;
         disc(dc,322,108,31,browse ? ACCENT : 0x577369);
@@ -365,7 +455,7 @@ class NearbyView extends Dial {
         }
         capsule(dc,195,308,268,64,BLACK);
         line(dc,79,308,103,308,5,zoom > -2 ? ACCENT : 0x70837F);
-        fit(dc,155,299,78,small,map.scaleText(miles),INK);
+        fit(dc,155,299,86,small,map.scaleText(miles),INK);
         map.scaleBar(dc,px(155),px(323),miles);
         var plus = zoom < 2 ? ACCENT : 0x70837F;
         line(dc,213,308,237,308,5,plus);
@@ -388,9 +478,12 @@ class NearbyView extends Dial {
             fit(dc,195,205,340,small,!gps ? "Check location access." :
                 prompt.available() ? "Step outside for GPS." : "Your trail starts with GPS.",SUBTLE);
             fit(dc,195,243,338,small,text.length() == 0 ? "Save streets with Fieldpin." : text,INK);
-            if (sync.percent < 0) { button(dc,310,"Get map",ACCENT); }
-            else { row(dc,310,"Options"); }
-            closeButton(dc);
+            if (buttonsOnly) { button(dc,310,"Menu",ACCENT); }
+            else {
+                if (sync.percent < 0) { button(dc,310,"Get map",ACCENT); }
+                else { row(dc,310,"Options"); }
+                closeButton(dc);
+            }
             return;
         }
         var point = path;
@@ -455,26 +548,29 @@ class NearbyInput extends WatchUi.BehaviorDelegate {
         return true;
     }
     function onKey(evt as KeyEvent) as Boolean {
-        if (evt.getKey() == WatchUi.KEY_ESC) { return view.back(); }
-        if (evt.getKey() != WatchUi.KEY_ENTER) { return false; }
-        view.zoomIn();
-        return true;
+        return view.key(evt.getKey());
     }
+    function onMenu() as Boolean { return view.openKeyMenu(); }
     function onSwipe(evt as SwipeEvent) as Boolean {
         return view.swipe(evt.getDirection());
     }
+    (:dragAPI)
     function onDrag(evt as DragEvent) as Boolean {
         var p = evt.getCoordinates();
-        return view.drag(evt.getType(),(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
+        var kind = evt.getType();
+        var phase = kind == WatchUi.DRAG_TYPE_START ? PAN_START :
+            kind == WatchUi.DRAG_TYPE_CONTINUE ? PAN_CONTINUE : PAN_STOP;
+        return view.drag(phase,(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
     }
     function onHold(evt as ClickEvent) as Boolean {
         var p = evt.getCoordinates();
-        return view.drag(WatchUi.DRAG_TYPE_START,(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
+        return view.drag(PAN_START,(p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
     }
     function onRelease(evt as ClickEvent) as Boolean {
         var p = evt.getCoordinates();
         return view.finishDrag((p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber());
     }
+    (:dragAPI)
     function onFlick(evt as FlickEvent) as Boolean {
         var p = evt.getCoordinates();
         return view.flick((p[0]/view.scale).toNumber(),(p[1]/view.scale).toNumber(),evt.getDirection());

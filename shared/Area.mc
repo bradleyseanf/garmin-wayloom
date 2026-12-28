@@ -118,8 +118,8 @@ class Neighborhood {
         var b = data;
         if (b.size() < 28 || b.size() > MAX_AREA_BYTES || b[0] != 87 || b[1] != 77 || (b[2] != 1 && b[2] != 2) ||
             b[3] != 0 || offsets.size() != 0) { return false; }
-        var north = b.decodeNumber(Lang.NUMBER_FORMAT_SINT32,{:offset=>4,:endianness=>Lang.ENDIAN_LITTLE}).toNumber();
-        var east = b.decodeNumber(Lang.NUMBER_FORMAT_SINT32,{:offset=>8,:endianness=>Lang.ENDIAN_LITTLE}).toNumber();
+        var north = mapCoordinate(b,4);
+        var east = mapCoordinate(b,8);
         var count = b[14]+(b[15]<<8);
         radius = b[12]+(b[13]<<8);
         if (count < 1 || count > 740 || radius < 150 || radius > 2800 || north < -85000000 ||
@@ -127,15 +127,17 @@ class Neighborhood {
         lat = north/1000000.0d;
         lon = east/1000000.0d;
         factor = eastMeters(lat);
+        offsets = new [count] as Array<Number>;
+        boxes = new [count] as Array<Number>;
         var at = 16;
         for (var i = 0; i < count; i++) {
             if (at+6 > b.size()) { return false; }
             var kind = b[at];
             var n = b[at+1];
             if (kind < 1 || kind > 4 || n < 2 || n > 80 || at+6+n*3 > b.size()) { return false; }
-            offsets.add(at);
+            offsets[i] = at;
             if (b[at+2] > b[at+3] || b[at+4] > b[at+5]) { return false; }
-            boxes.add(b[at+2] | (b[at+3]<<8) | (b[at+4]<<16) | (b[at+5]<<24));
+            boxes[i] = b[at+2] | (b[at+3]<<8) | (b[at+4]<<16) | (b[at+5]<<24);
             at += 6;
             if (kind == 3) {
                 var last = at + (n-1)*3;

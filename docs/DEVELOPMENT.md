@@ -1,6 +1,6 @@
 # Development
 
-Install [Garmin's SDK Manager](https://developer.garmin.com/connect-iq/sdk/) and download Connect IQ 9.3.1 with both [41 mm](https://developer.garmin.com/connect-iq/articles/device-reference/venu441mm.html) and [45 mm](https://developer.garmin.com/connect-iq/articles/device-reference/venu445mm.html) Venu 4 devices. Put the SDK's bin folder on PATH and use Java 17. Follow [Garmin's signing instructions](https://developer.garmin.com/connect-iq/connect-iq-basics/getting-started/) to create your own key outside the checkout. Keep it private and back it up.
+Install [Garmin’s SDK Manager](https://developer.garmin.com/connect-iq/sdk/) and Connect IQ 9.3.1. Download both Venu 4 profiles for quick local checks and every [listed watch](../devices.csv) for releases. Put the SDK's bin folder on PATH and use Java 17. Follow [Garmin's signing instructions](https://developer.garmin.com/connect-iq/connect-iq-basics/getting-started/) to create your own key outside the checkout. Keep it private and back it up.
 
 ```sh
 export GARMIN_KEY="/path/outside/the/repository/developer_key.der"
@@ -13,7 +13,11 @@ scripts/build.sh run 45 field
 
 Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45 app` for the larger watch. The default test, release and package actions include the standalone app and the Run data field. The release command writes four watch binaries to `bin/`. Use `scripts/build.sh package` to prepare `Wayloom.iq` and `WayloomWorkout.iq` for separate store submissions.
 
-GitHub Actions compiles both app sizes and the unit tests with minimal compile profiles built from the public specifications. Development artifacts use a new disposable signing key per run. Simulator tests run locally against Garmin's full profiles. Published release binaries use those official profiles and a private, offline signing key.
+GitHub Actions checks the index against the manifests and compiles every listed model with minimal profiles based on [Garmin’s device reference](https://developer.garmin.com/connect-iq/articles/device-reference/). Test binaries and short-lived development downloads cover the two Venu 4 sizes. The runner creates a disposable key. Shipping builds use SDK Manager’s official profiles and an offline signing key.
+
+For another model, use the device ID from `devices.csv` in place of `fr255s`. Run `monkeyc -f monkey.jungle -d fr255s -y "$GARMIN_KEY" -o bin/fr255s.prg -r -O 2z -l 3 -w` after creating `bin/`. Check the minimum API level, controls, memory limit and icon size when adding a target. Run the simulator on a small screen and a device with similar hardware.
+
+The per-model ZIP is made from the signed programs inside the IQ package. It contains installation instructions, licenses and a checksum list. Debug information and the signing key stay off GitHub.
 
 ## Offline labels
 

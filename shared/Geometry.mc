@@ -41,3 +41,9 @@ function measure(meters as Float, miles as Boolean) as String {
     if (meters < 1000) { return meters.format("%.0f")+" m"; }
     return (meters/1000.0f).format("%.2f")+" km";
 }
+
+// WM and WL both use signed little-endian microdegrees. decodeNumber
+// arrived in CIQ 3.1. The high byte supplies the sign of the 32-bit word.
+function mapCoordinate(b as ByteArray, at as Number) as Number {
+    return b[at] | (b[at+1]<<8) | (b[at+2]<<16) | (b[at+3]<<24);
+}

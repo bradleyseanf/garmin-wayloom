@@ -69,8 +69,8 @@ class Course {
     function read(data as ByteArray) as Boolean {
         if (data.size() < 28 || data.size() > MAX_BYTES || data[0] != 87 || data[1] != 76 ||
             data[2] != 1 || data[3] > 1 || track.x.size() > 0) { return false; }
-        lat = data.decodeNumber(Lang.NUMBER_FORMAT_SINT32,{:offset=>4,:endianness=>Lang.ENDIAN_LITTLE}).toNumber();
-        lon = data.decodeNumber(Lang.NUMBER_FORMAT_SINT32,{:offset=>8,:endianness=>Lang.ENDIAN_LITTLE}).toNumber();
+        lat = mapCoordinate(data,4);
+        lon = mapCoordinate(data,8);
         if (lat < -85000000 || lat > 85000000 || lon < -180000000 || lon > 180000000) { return false; }
         lonFactor = Math.cos(lat.toDouble()*3.141592653589793d/180000000.0d).toDouble()*0.111195d;
         var n = short(data,12);
