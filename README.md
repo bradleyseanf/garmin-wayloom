@@ -1,27 +1,37 @@
 ![Wayloom on a Venu 4 following a simulated walk by the Central Park reservoir](docs/images/banner.png)
 
-Follow your path on a Garmin watch. Wayloom uses watch GPS to show where you started and the trail you’ve walked. The trail works without a phone and clears when you exit.
+Follow your path on a Garmin watch. The Wayloom family offers two independent Connect IQ downloads, depending on how you want to use your watch.
 
-## Choose your watch app
+## Choose your download
 
-- [Wayloom on Connect IQ](https://apps.garmin.com/apps/608603db-51bb-4feb-8157-151a5f462a45) opens a map you can pan and zoom.
-- [Wayloom Workout on Connect IQ](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) adds a map to a Garmin run or walk. The field works independently of the app.
+| Download | What it does |
+| --- | --- |
+| [Wayloom](https://apps.garmin.com/apps/608603db-51bb-4feb-8157-151a5f462a45) | Standalone watch app. Open it from your watch's apps to explore a map, pan and zoom, follow your GPS trail or use a saved course. |
+| [Wayloom Workout](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) | Connect IQ data field. Add it to Garmin's native Run or Walk activity to see your map and trail while Garmin records your workout. |
 
-Both listings are awaiting review. The links may not open yet. Once available, install your choice from Connect IQ and sync your watch in Garmin Connect.
+These are separate installs because Garmin distinguishes watch apps from data fields. Install either or both; Wayloom Workout does not require the standalone Wayloom app. The data field is not a second activity or a separate workout recorder. Check the Connect IQ listing for compatibility with your watch.
 
-Open Wayloom outside and wait for **GPS ready**. A solid blue dot marks your position. For a workout, [add the field to your activity](docs/MAPS.md#during-a-garmin-activity).
+## Wayloom: standalone map
 
-## Save streets offline
+1. Install **Wayloom** from Connect IQ and sync your watch in Garmin Connect.
+2. Open Wayloom outside and wait for **GPS ready**. A solid blue dot marks your position.
+3. Explore your map, zoom or pan. Your trail works without a phone and clears when you exit.
 
-Optional street maps and courses use [Fieldpin Watch Tools for iPhone](https://apps.apple.com/app/id6852918972). Its App Store listing will open at release.
+[Standalone map controls, offline streets, planned routes and GPS help](docs/MAPS.md)
 
-1. In **Fieldpin**, tap **Choose watch**, select it in Garmin Connect and confirm it in Fieldpin.
-2. Open **Maps** and choose **Use my area** while online. Allow location access.
-3. Open Wayloom near your phone and wait for **Map saved**.
+## Wayloom Workout: map inside an activity
 
-For a run or walk, turn on **Workout map** in **Maps** below **Automatic map sync** or from **Watch → Wayloom**. [Add the screen once](docs/MAPS.md#during-a-garmin-activity), then show it near Fieldpin to sync streets.
+1. Install **Wayloom Workout** from Connect IQ and sync your watch in Garmin Connect.
+2. Add the field to your Run or Walk data screens once for each activity you use.
+3. Start a native Garmin workout and scroll to the new map screen. Garmin handles recording and any later sync to Strava.
 
-[Map controls, GPS and privacy](docs/MAPS.md)
+[Workout data field setup, offline streets and troubleshooting](docs/WORKOUT.md)
+
+## Optional offline streets with Fieldpin
+
+[Fieldpin Watch Tools for iPhone](https://apps.apple.com/app/id6852918972) supplies optional offline streets for both Garmin downloads and planned routes for the standalone app. The App Store link will open at release. Neither Garmin download needs Fieldpin or a phone to display its GPS trail.
+
+In Fieldpin, choose your watch and save an area in **Maps**. If you use Wayloom Workout, also enable **Workout map**. Open each installed map (the standalone app or the workout data screen) near your iPhone to save streets to that download's own storage. Sync both if you installed both. See the individual guides above for detailed steps.
 
 Map downloads reveal the approximate area and your IP address to [OpenFreeMap](https://openfreemap.org/). Map data © [OpenMapTiles](https://openmaptiles.org/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 

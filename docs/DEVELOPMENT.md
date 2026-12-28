@@ -11,7 +11,7 @@ scripts/build.sh run 41 app
 scripts/build.sh run 45 field
 ```
 
-Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45 app` for the larger watch. The default test, release and package actions include the standalone app and the Run data field. The release command writes four watch binaries to `bin/`. Use `scripts/build.sh package` to prepare `Wayloom.iq` and `WayloomWorkout.iq` for separate store submissions.
+Keep the simulator open and idle when starting tests. Run `scripts/build.sh run 45 app` for the larger watch. The default test, release and package actions include the standalone Wayloom watch app and the Wayloom Workout data field for native Garmin activities. The release command writes four watch binaries to `bin/`. Use `scripts/build.sh package` to prepare `Wayloom.iq` and `WayloomWorkout.iq` for separate store submissions. Garmin permits one application type per manifest: `manifest.xml` declares the `watch-app`, and `field.xml` declares the `datafield`. They use separate application IDs and private storage; the shared map transfer protocol does not merge their install state. See the [standalone user guide](MAPS.md) and [Workout user guide](WORKOUT.md).
 
 GitHub Actions checks the index against the manifests and compiles every listed model with minimal profiles based on [Garmin’s device reference](https://developer.garmin.com/connect-iq/articles/device-reference/). Test binaries and short-lived development downloads cover the two Venu 4 sizes. The runner creates a disposable key. Shipping builds use SDK Manager’s official profiles and an offline signing key.
 

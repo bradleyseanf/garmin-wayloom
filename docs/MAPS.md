@@ -1,8 +1,8 @@
-# Wayloom
+# Wayloom: standalone watch app
 
-[Wayloom](https://apps.garmin.com/apps/608603db-51bb-4feb-8157-151a5f462a45) and [Wayloom Workout](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) are awaiting Connect IQ review. The links may not open yet. Once available, install your choice from Connect IQ and sync your watch in Garmin Connect.
+[Install Wayloom from Connect IQ](https://apps.garmin.com/apps/608603db-51bb-4feb-8157-151a5f462a45) and sync your watch in Garmin Connect. This guide is for the standalone watch app, which you open from your watch's apps.
 
-Use the app to explore a map or [add the workout field to an activity](#during-a-garmin-activity). Both can show a trail without your phone.
+Want a map inside Garmin's native Run or Walk instead? Install the independent [Wayloom Workout data field](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) and follow its [setup guide](WORKOUT.md). You can install either or both. Neither requires the other.
 
 ## Follow your position
 
@@ -14,17 +14,17 @@ A street or trail name above the scale belongs to the blue dot, even when you pa
 
 ## Save nearby streets
 
-Optional maps and courses use [Fieldpin Watch Tools](https://apps.apple.com/app/id6852918972) on an iPhone with iOS 17 or later. The App Store link will open at release.
+The standalone trail works without an iPhone. Optional street maps and courses use [Fieldpin Watch Tools](https://apps.apple.com/app/id6852918972) on an iPhone with iOS 17 or later. The App Store link will open at release.
 
 1. Pair and sync the watch in [Garmin Connect](https://apps.apple.com/app/id583446403). Leave Bluetooth on.
 2. Open **Fieldpin** and tap **Choose watch**. Select your watch in Garmin Connect and confirm it in Fieldpin.
-3. While online, open **Maps**, tap **Use my area** and allow a location reading. For the standalone map, open Wayloom near the phone. Keep Fieldpin open until the watch says **Map saved**.
+3. While online, open **Maps**, tap **Use my area** and allow a location reading. Open the standalone Wayloom app near the phone. Keep Fieldpin open until the watch says **Map saved**.
 
 If GPS is ready but the streets are missing, tap **Get streets**. If you’ve left your saved map, tap **Update area**. Keep Fieldpin open on the phone. In **Maps**, choose **Use my area** or **Update my area** if needed. Wayloom tries a wider view first when no streets are visible. If you zoomed in, tap **Zoom out**.
 
 After saving your first area, you can turn on **Automatic map sync**. This option is off by default. With Always and Precise Location plus Background App Refresh, the iPhone can download new streets near the edge of your map without opening Fieldpin. Background delivery depends on iOS, especially after a force-quit. Open **Maps** only if a background update was prevented.
 
-While Wayloom or the enabled Workout map is visible and connected, it checks for a newer cached area periodically when Automatic map sync is enabled, even if a phone notification was missed. It can transfer the map without reopening Fieldpin. An inactive watch app checks on its next opening; the watch does not launch itself. The previous map stays available until the replacement is complete. Changing areas keeps the current trail. Removing the phone copy leaves the saved watch map available. Exiting the standalone app clears its trail.
+While Wayloom is visible and connected, it checks for a newer cached area periodically when Automatic map sync is enabled, even if a phone notification was missed. It can transfer the map without reopening Fieldpin. An inactive watch app checks on its next opening; the watch does not launch itself. The previous map stays available until the replacement is complete. Changing areas keeps the current trail. Removing the phone copy leaves the saved watch map available. Exiting the standalone app clears its trail. Wayloom and Wayloom Workout save maps independently; if you use both, show each map near Fieldpin to sync its own copy.
 
 ## Waiting for GPS
 
@@ -42,17 +42,7 @@ Use **Up** and **Down** to zoom. Press **Start** for the menu. Choose **Pan map*
 
 ## During a Garmin activity
 
-[Wayloom Workout](https://apps.garmin.com/apps/743b9615-a5d4-4a7c-8662-09d160ec1c02) is a separate Connect IQ data field. It uses the activity’s position and distance. You can use it without installing the Wayloom app.
-
-1. In Fieldpin, open **Watch → Wayloom** and turn on **Workout map**. You can also find the switch in **Maps** below **Automatic map sync** after saving an area.
-2. Install **Wayloom Workout** from Connect IQ if needed. Choose Run or Walk when Garmin asks, then sync in Garmin Connect.
-3. [Save your area in Fieldpin](#save-nearby-streets). Show the map screen in Run or Walk near your iPhone until Fieldpin says **Map synced**.
-
-**No map screen?** On your watch, open the activity settings and choose **Data Screens → Add New**. Select a one-field layout. Tap the field and choose **Connect IQ Fields → Wayloom Workout**. Repeat for each activity you use. On smaller layouts the field may only show distance or GPS status.
-
-The switch is available in Fieldpin 1.3.1 and later. It controls transfers to this watch. Turning it off leaves the existing offline map in place. **Automatic map sync** separately controls when your iPhone downloads a new area.
-
-Garmin controls recording and any subsequent sync to Strava. The field does not create a second activity. See [Venu 4 data screens](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-638CD68D-11B0-4D9C-B8B7-E28D15EC4566.html).
+The separate [Wayloom Workout data field](WORKOUT.md) adds a map to Garmin's native Run and Walk activities. The standalone Wayloom app does not add a data screen. See the [Workout setup guide](WORKOUT.md) for installation, data screens, optional offline streets and background sync.
 
 ## Planned routes
 
