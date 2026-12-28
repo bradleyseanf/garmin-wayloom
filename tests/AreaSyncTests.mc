@@ -14,6 +14,8 @@ class TestMapLink extends AreaSync {
     var writable as Boolean = true;
     var online as Boolean = true;
     var installed as String = "";
+    var elapsed as Number = 0;
+    var baseTime as Number = 0;
 
     function initialize() {
         AreaSync.initialize();
@@ -22,10 +24,13 @@ class TestMapLink extends AreaSync {
         area = areaFrom(old);
         installed = checksum(old);
         visible = true;
+        baseTime = Time.now().value();
         tick();
     }
 
     function phoneOnline() as Boolean { return online; }
+    function clock() as Number { return baseTime+elapsed; }
+    function advance(seconds as Number) as Void { elapsed += seconds; tick(); }
 
     function transmit(fields as Fields, id as Number) as Void {
         latest = id;
@@ -41,11 +46,14 @@ class TestMapLink extends AreaSync {
     }
 
     function announce(delta as Number) as Void {
-        handleReply({"op"=>"areaReady","v"=>1,"t"=>Time.now().value()+delta});
+        handleReply({"op"=>"areaReady","v"=>1,"t"=>clock()+delta});
     }
 
-    function answer(kind as String) as Void {
-        var b = {"v"=>1,"id"=>latest,"op"=>kind,"sid"=>42,"t"=>Time.now().value()} as Reply;
+    function answer(kind as String) as Void { answerAuto(kind,null); }
+
+    function answerAuto(kind as String, enabled as Number?) as Void {
+        var b = {"v"=>1,"id"=>latest,"op"=>kind,"sid"=>42,"t"=>clock()} as Reply;
+        if (enabled != null) { b["auto"] = enabled; }
         if (kind.equals("offer")) {
             var raw = streetCrossing();
             b["n"] = 1;
@@ -217,5 +225,60 @@ function rollbackOnVerificationFailure(logger as Logger) as Boolean {
     first.fault = 1;
     Test.assert(!first.install(replacement));
     Test.assert(first.disk == null);
+    return true;
+}
+
+(:test)
+function automaticDigestWithoutHint(logger as Logger) as Boolean {
+    var link = new TestMapLink();
+    link.answerAuto("current",1);
+    link.advance(119);
+    Test.assertEqual(1,link.queries);
+    link.advance(1);
+    Test.assertEqual(2,link.queries);
+    link.answerAuto("offer",1);
+    Test.assertEqual("apart",link.lastOp);
+    link.answer("part");
+    link.answer("stored");
+    link.expectDigest(checksum(streetCrossing()));
+    Test.assertEqual(1,link.commits);
+    return true;
+}
+
+(:test)
+function automaticDigestStopsOnOptOut(logger as Logger) as Boolean {
+    var link = new TestMapLink();
+    link.answerAuto("current",1);
+    link.advance(120);
+    Test.assertEqual(2,link.queries);
+    link.answerAuto("current",0);
+    link.advance(120);
+    Test.assertEqual(2,link.queries);
+    link.announce(0);
+    link.answer("current");
+    link.advance(120);
+    Test.assertEqual(3,link.queries);
+    return true;
+}
+
+(:test)
+function automaticDigestRetriesAfterTimeoutAndReconnect(logger as Logger) as Boolean {
+    var link = new TestMapLink();
+    link.answerAuto("current",1);
+    link.advance(120);
+    link.advance(14);
+    Test.assertEqual(2,link.queries);
+    link.advance(106);
+    Test.assertEqual(3,link.queries);
+    link.answerAuto("current",1);
+    link.online = false;
+    link.advance(240);
+    Test.assertEqual(3,link.queries);
+    link.online = true;
+    link.tick();
+    Test.assertEqual(4,link.queries);
+    link.answer("idle");
+    link.advance(120);
+    Test.assertEqual(4,link.queries);
     return true;
 }

@@ -22,9 +22,9 @@ Optional maps and courses use [Fieldpin Watch Tools](https://apps.apple.com/app/
 
 If GPS is ready but the streets are missing, tap **Get streets**. If you’ve left your saved map, tap **Update area**. Keep Fieldpin open on the phone. In **Maps**, choose **Use my area** or **Update my area** if needed. Wayloom tries a wider view first when no streets are visible. If you zoomed in, tap **Zoom out**.
 
-After saving your first area, you can turn on **Automatic map sync**. This option is off by default. With permission, the iPhone can download new streets near the edge of your map. Background delivery depends on iOS. Open **Maps** to check after a trip.
+After saving your first area, you can turn on **Automatic map sync**. This option is off by default. With Always and Precise Location plus Background App Refresh, the iPhone can download new streets near the edge of your map without opening Fieldpin. Background delivery depends on iOS, especially after a force-quit. Open **Maps** only if a background update was prevented.
 
-The watch accepts a new area when Wayloom is open and connected. The previous map stays available until the replacement is complete. Changing areas keeps the current trail. Removing the phone copy leaves the saved watch map available. Exiting the standalone app clears its trail.
+While Wayloom or the enabled Workout map is visible and connected, it checks for a newer cached area periodically when Automatic map sync is enabled, even if a phone notification was missed. It can transfer the map without reopening Fieldpin. An inactive watch app checks on its next opening; the watch does not launch itself. The previous map stays available until the replacement is complete. Changing areas keeps the current trail. Removing the phone copy leaves the saved watch map available. Exiting the standalone app clears its trail.
 
 ## Waiting for GPS
 
