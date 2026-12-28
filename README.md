@@ -17,7 +17,9 @@ Optional street maps and courses use [Fieldpin Watch Tools for iPhone](https://a
 
 1. In **Fieldpin**, tap **Choose watch**, select it in Garmin Connect and confirm it in Fieldpin.
 2. Open **Maps** and choose **Use my area** while online. Allow location access.
-3. Open Wayloom near your phone and wait for **Map saved**. For Wayloom Workout, show the field near the phone to save its own copy.
+3. Open Wayloom near your phone and wait for **Map saved**.
+
+For a run or walk, turn on **Workout map** in **Maps** below **Automatic map sync** or from **Watch → Wayloom**. [Add the screen once](docs/MAPS.md#during-a-garmin-activity), then show it near Fieldpin to sync streets.
 
 [Map controls, GPS and privacy](docs/MAPS.md)
 
