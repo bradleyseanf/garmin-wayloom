@@ -41,6 +41,8 @@ If you promoted first, run the same stage command without `--before-main` after 
 
 ### Manual Connect IQ upload
 
+For an automatic alternative using a dedicated private signing host, see [store CI setup](STORE_CI.md). It must be provisioned once before it can create store-ready IQ artifacts. The public GitHub runner still uses disposable development keys and never signs releases.
+
 After the signed release passes, run `python3 -B scripts/store.py` on your Mac with the same SDK, device profiles and signing key. It rebuilds from the committed tree in a clean folder, compares the programs with the release checksums, and checks for private paths. The verified IQ files stay in `bin/store/vX.Y.Z/`. The command never submits anything.
 
 Open the [Connect IQ developer dashboard](https://apps.garmin.com/developer/dashboard), choose the existing app and select **Upload New Version**. Check the version and signature before submitting. Each listing needs its own IQ file. GitHub Actions uses a temporary key for build checks and cannot publish to Garmin.
