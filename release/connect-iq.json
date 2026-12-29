@@ -1,7 +1,0 @@
-{
-  "version": "1.4.1",
-  "notes": {
-    "Wayloom": "With Automatic map sync on, the open map checks for missed updates while connected to Fieldpin 1.3.2 or later.",
-    "WayloomWorkout": "With Workout map and Automatic map sync on in Fieldpin 1.3.2 or later, the workout screen checks for missed updates while visible and connected."
-  }
-}

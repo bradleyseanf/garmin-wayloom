@@ -22,10 +22,6 @@ jobs:
         run: scripts/check-secrets.sh
       - name: Test release checks without credentials
         run: python3 -B scripts/gate_test.py
-      - name: Validate Connect IQ release and test delivery safeguards
-        run: |
-          python3 -B scripts/store_test.py
-          python3 -B scripts/connect_iq.py prepare
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -39,24 +35,6 @@ jobs:
           path: dist/
           retention-days: 7
           if-no-files-found: error
-
-      - name: Record owner release request
-        id: store
-        if: >-
-          github.repository_owner == 'bradleyseanf' &&
-          github.ref == 'refs/heads/dev' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.actor == github.repository_owner &&
-          github.triggering_actor == github.repository_owner
-        run: python3 -B scripts/connect_iq.py queue
-      - name: Send verified plan to the Mac signer
-        if: steps.store.outputs.digest != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: connect-iq-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.store.outputs.digest }}
-          path: dist/connect-iq.json
-          if-no-files-found: error
-          retention-days: 30
 
   publish:
     if: >-
