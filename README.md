@@ -22,7 +22,7 @@ These are separate installs because Garmin distinguishes watch apps from data fi
 ## Wayloom Workout: map inside an activity
 
 1. Install **Wayloom Workout** from Connect IQ and sync your watch in Garmin Connect.
-2. Add the field to your Run or Walk data screens once for each activity you use.
+2. Choose **Run** or **Walk** if prompted. Garmin adds a map screen to the selected activities. [Map screen missing?](docs/WORKOUT.md#set-up-once-for-each-activity)
 3. Start a native Garmin workout and scroll to the new map screen. Garmin handles recording and any later sync to Strava.
 
 [Workout data field setup, offline streets and troubleshooting](docs/WORKOUT.md)

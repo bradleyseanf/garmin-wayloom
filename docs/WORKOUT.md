@@ -6,10 +6,15 @@ The field uses the native activity's GPS position and elapsed distance to displa
 
 ## Set up once for each activity
 
-1. Install **Wayloom Workout** from Connect IQ on a supported watch. Choose Run or Walk if Garmin prompts you to associate it with an activity, then sync in Garmin Connect.
-2. If the map screen was not added automatically, open the settings for the native **Run** or **Walk** activity on your watch.
-3. Choose **Data Screens → Add New**, then a one-field layout. Tap the field and choose **Connect IQ Fields → Wayloom Workout**. A full-screen layout is recommended; labels and some paths may differ by watch.
-4. Repeat for each activity where you want a map. Start the native Garmin activity and scroll to its Wayloom Workout screen.
+Install **Wayloom Workout** from Connect IQ and sync in Garmin Connect. If your watch asks, select **Run** or **Walk**. Garmin adds a map screen to each selected activity. Scroll to the map during a workout.
+
+### Map screen missing?
+
+1. On the watch, open **Run or Walk → Settings → Data Screens → Add New**.
+2. Choose a one-field layout and tap the field.
+3. Select **Connect IQ Fields → Wayloom Workout**.
+
+Repeat for each activity missing a map. Menu names vary by watch.
 
 See [Venu 4 data screens](https://www8.garmin.com/manuals/webhelp/GUID-2CF5620C-E585-4E0A-9CC3-9565533EEE4D/EN-US/GUID-638CD68D-11B0-4D9C-B8B7-E28D15EC4566.html).
 
