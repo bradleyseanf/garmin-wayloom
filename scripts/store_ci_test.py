@@ -146,6 +146,13 @@ class QueueChecks(unittest.TestCase):
                     "path": ".github/workflows/venu.yml", "actor": {"login": queue.OWNER},
                     "triggering_actor": {"login": queue.OWNER}, "id": 1, "conclusion": "success"}
 
+    def test_manual_dispatch_requires_full_reviewed_sha(self):
+        with patch.dict(queue.os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch",
+                                         "REQUESTED_APP": "wayloom", "REQUESTED_SHA": self.sha}, clear=True):
+            self.assertEqual(queue.requested_apps(), ("wayloom",))
+            with patch.dict(queue.os.environ, {"REQUESTED_SHA": "main"}), self.assertRaises(ValueError):
+                queue.requested_apps()
+
     def test_owner_main_only(self):
         self.assertTrue(queue.valid_run(self.run, self.repo, self.sha, "main", "venu", owner=True))
         for change in ({"head_sha": "b"*40}, {"head_branch": "dev"}, {"event": "pull_request"},

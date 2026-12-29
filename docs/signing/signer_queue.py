@@ -120,16 +120,28 @@ def authorize():
             "Only the private owner's main signer may run.")
 
 
+def requested_apps():
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+        return APPS
+    app = os.environ.get("REQUESTED_APP", "")
+    sha = os.environ.get("REQUESTED_SHA", "")
+    require(app in APPS and SHA.fullmatch(sha), "Select an app and its reviewed full SHA.")
+    return (app,)
+
+
 def main():
     authorize()
     if sys.argv[1:] == ["plan"]:
         ready = []
-        for app in APPS:
+        for app in requested_apps():
             # Fail loudly until all four apps have adopted this workflow.
             try:
                 item = candidate(app)
             except subprocess.CalledProcessError as exc:
                 raise SystemExit(f"Cannot verify {app} release intent: {exc.returncode}.") from None
+            if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+                require(item and item["sha"] == os.environ["REQUESTED_SHA"],
+                        "The selected revision is not the current qualified release.")
             if item and not exists(item["artifact"]):
                 ready.append(item)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

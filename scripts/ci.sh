@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+# Garmin IQ files are inspected with libarchive, as on the signing Mac.
+if ! command -v bsdtar >/dev/null; then
+  sudo apt-get update -q
+  sudo apt-get install -y --no-install-recommends libarchive-tools
+fi
 sdk="$RUNNER_TEMP/ciq"
 archive="$RUNNER_TEMP/sdk.zip"
 url=https://developer.garmin.com/downloads/connect-iq/sdks/connectiq-sdk-lin-9.3.1-2026-12-07-7ab200325.zip

@@ -4,6 +4,16 @@ on:
   schedule:
     - cron: '12,42 * * * *'
   workflow_dispatch:
+    inputs:
+      app:
+        description: Existing Garmin app repository
+        type: choice
+        required: true
+        options: [wayloom, thermlet, stillcue, roomtap]
+      source_sha:
+        description: Reviewed full SHA of qualified main version increment
+        type: string
+        required: true
 permissions: {}
 concurrency:
   group: garmin-store-signer
@@ -15,7 +25,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      vars.GARMIN_SIGNER_ENABLED == 'true'
+      vars.GARMIN_SIGNER_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || vars.GARMIN_AUTO_SIGN_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -31,6 +42,8 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_APP: ${{ inputs.app }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
         run: python3 -B signer_queue.py plan
   sign:
     needs: plan

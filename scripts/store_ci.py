@@ -8,7 +8,6 @@ import re
 import stat
 import subprocess
 import sys
-import tarfile
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -212,13 +211,20 @@ def package_members(path):
                     continue
                 add(item.filename, item.file_size, lambda: source.read(item))
     else:
-        with tarfile.open(path, "r:*") as source:
-            for item in source:
-                require(safe_name(item.name) and (item.isdir() or item.isfile()),
-                        "Unexpected IQ package entry.")
-                if item.isdir():
-                    continue
-                add(item.name, item.size, lambda: source.extractfile(item).read())
+        # Garmin's SDK uses an archive format libarchive understands on macOS.
+        # Use that same reader on Ubuntu, without extracting files onto the host.
+        listing = subprocess.check_output(["bsdtar", "-tf", str(path)], text=True, timeout=120).splitlines()
+        details = subprocess.check_output(["bsdtar", "-tvf", str(path)], text=True, timeout=120).splitlines()
+        require(len(listing) == len(details) and len(listing) == len(set(listing))
+                and len(listing) <= 2000, "Invalid SDK archive inventory.")
+        for name, line in zip(listing, details):
+            require(safe_name(name) and line.startswith(("-", "d")), "Unexpected SDK archive entry.")
+            if line.startswith("d"):
+                continue
+            fields = line.split(maxsplit=5)
+            require(len(fields) >= 5 and fields[4].isdigit(), "Unrecognized SDK archive member size.")
+            add(name, int(fields[4]), lambda: subprocess.check_output(
+                ["bsdtar", "-xOf", str(path), "--", name], timeout=120))
     return members
 
 
@@ -292,7 +298,7 @@ def verify_public_key(public, private):
         if candidate.returncode == 0:
             require(candidate.stdout == expected, "Package was signed with the wrong public key.")
             return
-    raise ValueError("Unrecognized SDK public key format; do not upload.")
+    raise ValueError(f"Unrecognized SDK public key format ({len(public)} bytes); do not upload.")
 
 
 def sign():
