@@ -27,19 +27,21 @@ A live fix must lie within 16 meters of the best named line. Another road with a
 
 The [route fixture](../test-resources/course.json) and [source geometry](https://github.com/bradleyseanf/fieldpin-ios/tree/main/docs/example) support the Central Park test walk. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](../licenses/ODbL-1.0.txt).
 
-## Publish a signed build
+## Release to Connect IQ
 
-Use Garmin’s official device profiles and your private key on your Mac. Set the same new version in both manifests and keep the simulator open with no app running.
+The owner starts a release by pushing a higher three-part version and short public notes in [release/connect-iq.json](../release/connect-iq.json) to `dev`. Write a separate note for Wayloom and WayloomWorkout. Both listings use the same version and can finish independently. This is the **publish switch**. Update it after testing the watch changes. Leave the version unchanged for work in progress. Keep the branch stable until the release finishes.
 
-1. Run `python3 scripts/release.py prepare`. Review and commit `release/SHA256SUMS` with the changes. Push `dev` and wait for a passing build.
-2. Run `python3 scripts/release.py stage /path/to/notes.md --before-main`. Both sizes run through the simulator tests. The signed programs are rebuilt and compared to the committed hashes. The GitHub draft contains the two Venu 4 programs and the watch archive for each listing, plus the checksums.
-3. Fast-forward `main` to that same commit. A successful owner push publishes the signed draft automatically after the build passes. Existing tags are left alone.
+1. GitHub Actions applies that version to a temporary build, runs safety tests, compiles every supported model and produces a release request bound to the exact commit. Pull requests cannot publish. A manual run of **Garmin watches** is a preview.
+2. The owner's Mac checks the latest successful owner push, CodeQL, repository identity and CI artifact. It uses a fresh checkout, official profiles, both Venu 4 simulator sizes and the existing local signing key. It commits only the manifest versions and signed checksums to `dev`. A second passing build allows the matching draft to advance to `main`.
+3. The main workflow checks the draft and publishes the GitHub release. The Mac compares the signed store files with that release. The scheduled Codex task opens the existing Garmin listing, checks the previous version, submits the verified IQ file and enters the matching notes. It records each listing only after Garmin confirms the new version. The store can take longer to display it.
 
-The release job checks the owner, both branch heads, build records, version, draft author, uploaders, expected filenames and every downloaded byte against the committed checksums. Pull requests have no publishing rights. Store packages and the signing key stay on the Mac. Keep a secure offline backup of the key.
+The Mac must be awake with Codex available, the SDK installed and Garmin signed in. GitHub has no Garmin password, session or production signing key. A changed workflow, compiler settings, permissions or device list requires review of the local trust policy. An expired login needs a fresh sign-in. Check the [Garmin dashboard](https://apps.garmin.com/developer/dashboard) before retrying an interrupted upload.
 
-If you promoted first, run the same stage command without `--before-main` after both branch builds pass. If a draft already exists, check it before retrying **Publish watch release** on `main` with the saved draft ID and checksum. The workflow never replaces an existing release.
+### Verification and recovery
 
-For documentation changes, check that the current version tag exists on GitHub. Leave manifests, checksums and tags unchanged. Push the documentation to `dev`, wait for a passing build and fast-forward `main` to the same commit. The publish job exits when it finds the existing tag.
+Run `python3 -B scripts/store_test.py` to exercise release safety without credentials. The installed, reviewed copy of `scripts/store_mac.py` runs outside the source tree. Its private directory contains a policy with the approved tool hashes and public key fingerprint, plus a separate per-listing delivery record. A clean probe can rebuild a previously signed revision without publishing. Never seed that record from a proposed version.
+
+If a signed draft needs recovery, first verify its owner, exact revision and checksum inventory. The existing **Publish watch release** workflow on `main` can retry a verified draft after both branch builds pass. It leaves published tags intact. The Mac needs a matching published release before it can submit to Garmin.
 
 ## Ongoing checks
 
