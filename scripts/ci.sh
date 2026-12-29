@@ -20,6 +20,10 @@ scripts/build.sh release
 # Compile every declared profile with an ephemeral key. Discard the IQ
 # files because these minimal CI targets are never distribution builds.
 scripts/build.sh package
+# Verify Garmin's actual public-key encoding using the disposable development key.
+for package in bin/*.iq; do
+  python3 -B scripts/store_ci.py verify-dev-key "$GARMIN_KEY" "$package"
+done
 mkdir -p dist
 cp bin/*mm.prg dist/ 2>/dev/null || exit 1
 rm -f dist/tests-* dist/debug-*

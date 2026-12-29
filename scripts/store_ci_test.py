@@ -70,11 +70,46 @@ class StoreChecks(unittest.TestCase):
                                               "-pubout", "-outform", "DER"])
             digest = hashlib.sha256(public).hexdigest()
             self.assertEqual(ci.key_fingerprint(key, digest), digest)
+            ci.verify_public_key(public, key)
+            with self.assertRaises(ValueError):
+                ci.verify_public_key(b"not a public key", key)
             with self.assertRaises(ValueError):
                 ci.key_fingerprint(key, "0" * 64)
             key.chmod(0o644)
             with self.assertRaises(ValueError):
                 ci.key_fingerprint(key, digest)
+
+    def test_private_compiler_uses_no_public_scripts(self):
+        source = Path("/work/source")
+        key = Path("/private/one.der")
+        with patch.object(ci.subprocess, "run") as call, patch.object(Path, "is_dir", return_value=False):
+            ci.isolated_compile(source, Path("/vendor/sdk/bin"), key, Path("/vendor/Devices"),
+                                Path("/work/out"), ["-f", "monkey.jungle", "-y", "/key.der"])
+        cmd = call.call_args.args[0]
+        self.assertEqual(cmd[0], "bwrap")
+        self.assertIn("--unshare-all", cmd)
+        self.assertIn("--clearenv", cmd)
+        self.assertEqual(cmd[cmd.index("/key.der") - 1], str(key))
+        self.assertIn("/sdk/bin/monkeyc", cmd)
+        self.assertNotIn("scripts/build.sh", cmd)
+        self.assertNotIn("scripts/store_ci.py", cmd)
+        self.assertNotIn("/private", cmd)  # no host key directory mount
+        self.assertTrue(call.call_args.kwargs["check"])
+
+    def test_jungle_rejects_external_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "source").mkdir()
+            (root / "resources").mkdir()
+            jungle = root / "monkey.jungle"
+            valid = "project.manifest = manifest.xml\nbase.sourcePath = source\nbase.resourcePath = resources\n"
+            jungle.write_text(valid)
+            ci.validate_jungle(root, jungle.name, "manifest.xml", {"sample"})
+            for value in ("base.sourcePath = ../private", "sample.resourcePath = /key.der",
+                          "sample.projectHook = script"):
+                jungle.write_text(valid + value)
+                with self.assertRaises(ValueError):
+                    ci.validate_jungle(root, jungle.name, "manifest.xml", {"sample"})
 
     def test_package_scope(self):
         with tempfile.TemporaryDirectory() as tmp:

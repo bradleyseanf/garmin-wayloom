@@ -1,4 +1,5 @@
 """Qualify owner main pushes and build store packages on a private signing host."""
+import csv
 import hashlib
 import json
 import os
@@ -11,11 +12,7 @@ import tarfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-import profiles
-import release
-import release_gate as gate
-
-ROOT = release.ROOT
+ROOT = Path(__file__).resolve().parents[1]
 SDK_VERSION = "9.3.1"
 PRIVATE_REPO = "bradleyseanf/garmin-store-signing"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -23,7 +20,25 @@ VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 HEX = re.compile(r"[0-9a-f]{64}")
 MAX_MEMBER = 32_000_000
 MAX_PACKAGE = 128_000_000
-MANIFESTS = ["manifest.xml"] + (["field.xml"] if (ROOT / "field.xml").exists() else [])
+PRODUCTS = {
+    "garmin-wayloom": [
+        ("Wayloom", "manifest.xml", "monkey.jungle", "f6acd6aa710940ed95d3a8f639cad777", "watch-app"),
+        ("WayloomWorkout", "field.xml", "field.jungle", "615fdd935d2c429da377ec0290d24fef", "datafield"),
+    ],
+    "garmin-thermlet": [("Thermlet", "manifest.xml", "monkey.jungle", "adc19f90f7b64b38ba629b2d98f397ef", "watch-app")],
+    "garmin-stillcue": [("Stillcue", "manifest.xml", "monkey.jungle", "4b49239dcb144af39b8d53c1df0851e1", "watch-app")],
+    "garmin-roomtap": [("Roomtap", "manifest.xml", "monkey.jungle", "af492ae4889a4ff0bc31e5b83201d99b", "watch-app")],
+}
+
+
+def run(root, *args):
+    return subprocess.check_output(args, cwd=root, text=True, timeout=90).strip()
+
+
+def listings(repo):
+    require(repo.startswith("bradleyseanf/") and repo.split("/")[-1] in PRODUCTS,
+            "Repository not authorized for signing.")
+    return PRODUCTS[repo.split("/")[-1]]
 
 
 def require(condition, message):
@@ -56,21 +71,84 @@ def versions(current, previous):
 
 
 def intent():
-    sha = gate.authorize(release.REPO)
-    require(os.environ.get("GITHUB_EVENT_NAME") == "push", "Only a main push qualifies.")
-    before = os.environ.get("PUSH_BEFORE", "")
+    env = os.environ
+    repo = env.get("GITHUB_REPOSITORY", "")
+    products = listings(repo)
+    sha = env.get("GITHUB_SHA", "")
+    require(env.get("GITHUB_EVENT_NAME") == "push" and env.get("GITHUB_REF") == "refs/heads/main"
+            and env.get("GITHUB_ACTOR") == "bradleyseanf"
+            and env.get("GITHUB_TRIGGERING_ACTOR") == "bradleyseanf"
+            and SHA.fullmatch(sha) and run(ROOT, "git", "rev-parse", "HEAD") == sha,
+            "Only the owner main push qualifies.")
+    before = env.get("PUSH_BEFORE", "")
     require(SHA.fullmatch(before) and before != "0" * 40 and before != sha,
             "Expected the previous main revision.")
     require(subprocess.run(["git", "merge-base", "--is-ancestor", before, sha],
                            cwd=ROOT, timeout=30).returncode == 0, "Main must advance.")
+    names = [product[1] for product in products]
     previous = [subprocess.check_output(["git", "show", f"{before}:{name}"],
-                                       cwd=ROOT, timeout=30) for name in MANIFESTS]
-    current = [(ROOT / name).read_bytes() for name in MANIFESTS]
+                                       cwd=ROOT, timeout=30) for name in names]
+    current = [(ROOT / name).read_bytes() for name in names]
+    for product, source in zip(products, current):
+        require((app(source).get("id"), app(source).get("type")) == product[3:],
+                "Unexpected store listing.")
     eligible = versions(current, previous)
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="ascii") as output:
+    with open(env["GITHUB_OUTPUT"], "a", encoding="ascii") as output:
         output.write("eligible=" + str(eligible).lower() + "\n")
     print("Versioned store intent." if eligible else "No store version increment.")
 
+
+def read_index(root, products):
+    with (root / "devices.csv").open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    names = [row["device"] for row in rows]
+    parts = [p for row in rows for p in [row["part"], *row["regional"].split()]]
+    require(rows and len(names) == len(set(names)) and len(parts) == len(set(parts))
+            and all(re.fullmatch(r"[a-z0-9]+", name) for name in names)
+            and all(re.fullmatch(r"006-B[0-9]+-[0-9]{2}", p) for p in parts),
+            "Invalid or duplicate device/region index.")
+    for product in products:
+        node = app((root / product[1]).read_bytes())
+        selected = rows if product[4] != "datafield" else [
+            r for r in rows if r.get("workout") == "1"]
+        expected = sorted(r["device"] for r in selected)
+        actual = sorted(p.get("id") for p in node.findall("./{*}products/{*}product"))
+        require(actual == expected, "Manifest and device index differ.")
+    return rows
+
+
+def validate_jungle(root, file, manifest, device_ids):
+    """The private signer accepts only the currently used declarative settings."""
+    seen = set()
+    for line in (root / file).read_text().splitlines():
+        if not line.strip():
+            continue
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        require(sep and name not in seen, "Invalid/duplicate Jungle setting.")
+        seen.add(name)
+        if name == "project.manifest":
+            require(value == manifest, "Unexpected Jungle manifest.")
+            continue
+        prefix, _, setting = name.partition(".")
+        require(prefix in {"base", *device_ids}
+                and setting in ("sourcePath", "resourcePath", "excludeAnnotations"),
+                "Unapproved Jungle setting: " + name)
+        if setting == "excludeAnnotations":
+            require(all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", x) for x in value.split(";")),
+                    "Invalid annotation exclusion.")
+            continue
+        for entry in value.split(";"):
+            if entry == "$(" + "base.resourcePath)":
+                require(setting == "resourcePath", "Invalid Jungle path reference.")
+                continue
+            relative = PurePosixPath(entry)
+            require(re.fullmatch(r"[A-Za-z0-9_/-]+", entry)
+                    and not relative.is_absolute() and ".." not in relative.parts
+                    and (root / entry).is_dir() and root in (root / entry).resolve().parents,
+                    "Unexpected Jungle source/resource path.")
+    require("project.manifest" in seen and "base.sourcePath" in seen
+            and "base.resourcePath" in seen, "Incomplete Jungle configuration.")
 
 def profile_check(folder, rows):
     """Reject our generated CI profiles and incomplete official region data."""
@@ -173,52 +251,105 @@ def check_package(path, source, rows, direct_folder, key_bytes):
     return len(numbers)
 
 
+def isolated_compile(root, sdk, key, profiles_dir, output, args):
+    """Run only vendor compiler in a networkless, read-only input sandbox."""
+    fonts = profiles_dir.parent / "Fonts"
+    cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+           "--clearenv", "--setenv", "HOME", "/home/signer",
+           "--setenv", "PATH", "/sdk/bin:/usr/bin:/bin",
+           "--ro-bind", "/usr", "/usr",
+           "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+           "--symlink", "usr/lib64", "/lib64",
+           "--dir", "/etc", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+           "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
+           "--ro-bind-try", "/etc/java-17-openjdk", "/etc/java-17-openjdk",
+           "--ro-bind-try", "/etc/fonts", "/etc/fonts",
+           "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+           "--dir", "/home/signer", "--dir", "/home/signer/.Garmin",
+           "--dir", "/home/signer/.Garmin/ConnectIQ",
+           "--ro-bind", str(sdk.parent), "/sdk",
+           "--ro-bind", str(profiles_dir), "/home/signer/.Garmin/ConnectIQ/Devices",
+           "--ro-bind", str(root), "/src",
+           "--ro-bind", str(key), "/key.der",
+           "--bind", str(output), "/out", "--chdir", "/src"]
+    if fonts.is_dir():
+        cmd += ["--ro-bind", str(fonts), "/home/signer/.Garmin/ConnectIQ/Fonts"]
+    cmd += ["/sdk/bin/monkeyc", *args]
+    # No fallback to the host compiler if isolation cannot be established.
+    subprocess.run(cmd, check=True, timeout=1200, env={"PATH": "/usr/bin:/bin"})
+
+
+def verify_public_key(public, private):
+    """Normalize an SDK package's public key and compare to the original key."""
+    expected = subprocess.check_output(["openssl", "pkey", "-inform", "DER", "-in", str(private),
+                                        "-pubout", "-outform", "DER"], timeout=30)
+    for variant in (["pkey", "-pubin", "-inform", "DER"],
+                    ["pkey", "-pubin", "-inform", "PEM"],
+                    ["rsa", "-RSAPublicKey_in", "-inform", "DER"]):
+        candidate = subprocess.run(["openssl", *variant, "-pubout", "-outform", "DER"],
+                                   input=public, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   timeout=30)
+        if candidate.returncode == 0:
+            require(candidate.stdout == expected, "Package was signed with the wrong public key.")
+            return
+    raise ValueError("Unrecognized SDK public key format; do not upload.")
+
+
 def sign():
     env = os.environ
-    sha = env.get("SOURCE_SHA", "")
+    root = (Path(env.get("GITHUB_WORKSPACE", "/missing")) / "source").resolve()
+    repo, version, sha = (env.get(k, "") for k in ("SOURCE_REPOSITORY", "SOURCE_VERSION", "SOURCE_SHA"))
+    products = listings(repo)
     require(env.get("GITHUB_REPOSITORY") == PRIVATE_REPO
             and env.get("GITHUB_REF") == "refs/heads/main"
             and env.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch")
             and env.get("GITHUB_ACTOR") == "bradleyseanf"
             and env.get("GITHUB_TRIGGERING_ACTOR") == "bradleyseanf"
-            and env.get("SOURCE_REPOSITORY") == release.REPO
-            and SHA.fullmatch(sha) and gate.run("git", "rev-parse", "HEAD") == sha
-            and env.get("SOURCE_VERSION") == release.VERSION,
-            "Run only on the private owner signer for the qualified revision.")
-    require(not gate.run("git", "status", "--porcelain"), "Expected a clean checkout.")
+            and SHA.fullmatch(sha) and run(root, "git", "rev-parse", "HEAD") == sha
+            and VERSION.fullmatch(version) and root not in Path(__file__).resolve().parents,
+            "Run the privately installed signer, not a public checkout script.")
+    require(not run(root, "git", "status", "--porcelain"), "Expected a clean checkout.")
+    require(all(line.startswith(("100644 ", "100755 ")) for line in
+                run(root, "git", "ls-files", "-s").splitlines()), "No source symlinks or submodules.")
     require(sys.platform == "linux", "Use the dedicated Ubuntu signer.")
-    sdk = Path(env.get("GARMIN_SDK_BIN", "/missing"))
+    sdk = Path(env.get("GARMIN_SDK_BIN", "/missing")).resolve()
     compiler = sdk / "monkeyc"
-    require(sdk.is_absolute() and compiler.is_file() and sdk.resolve() != ROOT and ROOT not in sdk.resolve().parents,
+    require(sdk.name == "bin" and compiler.is_file() and root not in sdk.parents,
             "Configure the official SDK Manager SDK bin directory.")
     compiler_version = subprocess.check_output([str(compiler), "--version"], text=True, timeout=60)
     require(re.search(r"(?<!\d)" + re.escape(SDK_VERSION) + r"(?!\d)", compiler_version),
             "The approved Garmin SDK version does not match.")
-    rows = profiles.read_index()
-    profile_check(Path.home() / ".Garmin/ConnectIQ/Devices", rows)
-    require(all(app((ROOT / m).read_bytes()).get("version") == release.VERSION for m in MANIFESTS),
-            "Listing versions do not match.")
-    key = Path.home() / ".config/garmin-store" / (release.REPO.split("/")[1] + ".der")
-    fingerprint = key_fingerprint(key, env.get("GARMIN_EXPECTED_KEY_SHA256", ""))
-    require(not (ROOT / "bin").exists() and not (ROOT / "dist").exists(),
+    rows = read_index(root, products)
+    profiles_dir = Path.home() / ".Garmin/ConnectIQ/Devices"
+    profile_check(profiles_dir, rows)
+    for product, manifest, jungle, ident, kind in products:
+        node = app((root / manifest).read_bytes())
+        require((node.get("id"), node.get("type"), node.get("version")) == (ident, kind, version),
+                "Listing version or identity does not match.")
+        validate_jungle(root, jungle, manifest, {r["device"] for r in rows})
+    key = Path.home() / ".config/garmin-store" / (repo.split("/")[1] + ".der")
+    fingerprint = key_fingerprint(key, env.get("GARMIN_EXPECTED_KEY_SHA256", ""), root=root)
+    require(not (root / "bin").exists() and not (root / "dist").exists(),
             "Expected fresh checkout with no generated output.")
-    # No GitHub/API token is needed by the compiler. Do not inherit one.
-    build_env = {k: v for k, v in env.items()
-                 if not k.startswith(("GITHUB_", "GH_", "ACTIONS_"))
-                 and k not in ("GARMIN_KEY", "GARMIN_EXPECTED_KEY_SHA256")}
-    build_env.update(GARMIN_KEY=str(key), PATH=str(sdk) + os.pathsep + env["PATH"])
-    for mode in ("release", "package"):
-        subprocess.run(["bash", "scripts/build.sh", mode], cwd=ROOT, env=build_env,
-                       check=True, timeout=1200)
+    output = root / "bin"
+    output.mkdir(mode=0o700)
+    for product, manifest, jungle, _, _ in products:
+        common = ["-f", jungle, "-y", "/key.der", "-l", "3", "-w", "-r", "-O", "2z"]
+        for size in ("41", "45"):
+            isolated_compile(root, sdk, key, profiles_dir, output,
+                             [*common, "-d", "venu4" + size + "mm", "-o", f"/out/{product}-{size}mm.prg"])
+        isolated_compile(root, sdk, key, profiles_dir, output,
+                         [*common, "-e", "-o", f"/out/{product}.iq"])
     key_bytes = key.read_bytes()
-    deliver = ROOT / "dist/store"
+    deliver = root / "dist/store"
     deliver.mkdir(parents=True, exist_ok=False)
     checksums, listing = [], []
-    for product, manifest in zip(release.PRODUCTS, MANIFESTS, strict=True):
-        package = ROOT / "bin" / (product + ".iq")
-        source = (ROOT / manifest).read_bytes()
-        targets = profiles.read_index(workout=manifest == "field.xml")
-        count = check_package(package, source, targets, ROOT / "bin", key_bytes)
+    for product, manifest, _, _, kind in products:
+        package = root / "bin" / (product + ".iq")
+        source = (root / manifest).read_bytes()
+        targets = rows if kind != "datafield" else [row for row in rows if row.get("workout") == "1"]
+        verify_public_key(package_members(package)["dev_key.pub"], key)
+        count = check_package(package, source, targets, root / "bin", key_bytes)
         payload = package.read_bytes()
         (deliver / package.name).write_bytes(payload)
         checksums.append(f"{hashlib.sha256(payload).hexdigest()}  {package.name}\n")
@@ -226,8 +357,8 @@ def sign():
                         "type": app(source).get("type"), "regional_programs": count})
     (deliver / "SHA256SUMS").write_text("".join(sorted(checksums)), encoding="ascii")
     (deliver / "BUILD.json").write_text(json.dumps({
-        "repository": release.REPO, "commit": sha, "version": release.VERSION,
-        "sdk": SDK_VERSION, "public_key_sha256": fingerprint, "listings": listing,
+        "repository": repo, "commit": sha, "version": version, "sdk": SDK_VERSION,
+        "public_key_sha256": fingerprint, "listings": listing,
     }, indent=2) + "\n", encoding="ascii")
     print("Verified store IQ files:", ", ".join(item["file"] for item in listing))
 
@@ -238,6 +369,8 @@ if __name__ == "__main__":
             intent()
         elif sys.argv[1:] == ["sign"]:
             sign()
+        elif len(sys.argv) == 4 and sys.argv[1] == "verify-dev-key":
+            verify_public_key(package_members(Path(sys.argv[3]))["dev_key.pub"], Path(sys.argv[2]))
         else:
             raise ValueError("Use intent or sign.")
     except ValueError as exc:
